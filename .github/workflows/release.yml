@@ -106,7 +106,11 @@ jobs:
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           draft: false
-          prerelease: ${{ startsWith(inputs.tag || github.ref_name, 'v0.') }}
+          # Every release is Latest: mise's github backend resolves only the
+          # Latest release, and a v0.x marked Prerelease is invisible to it
+          # (flipped by hand for v0.0.6 and v0.0.7 before this line changed).
+          # The version number already says 0.x.
+          prerelease: false
           generate_release_notes: true
           files: |
             dist/*.tar.gz
