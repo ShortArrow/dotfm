@@ -68,7 +68,7 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool) -> Result<Chan
         }
         LinkState::WrongLink { .. } => {
             if !dry_run {
-                fs::remove_file(dst)
+                remove_symlink(dst)
                     .with_context(|| format!("removing stale symlink {}", dst.display()))?;
                 create_parent(dst)?;
                 create_symlink(src, dst)?;
@@ -132,9 +132,23 @@ pub fn remove_if_ours(
     }
 
     if !dry_run {
-        fs::remove_file(dst).with_context(|| format!("removing {}", dst.display()))?;
+        remove_symlink(dst).with_context(|| format!("removing {}", dst.display()))?;
     }
     Ok(Change::Removed)
+}
+
+/// Remove a symlink without following it. On Windows a directory symlink is a
+/// directory entry: remove_file returns "Access is denied", and remove_dir is
+/// the call that deletes the link itself, target present or not.
+fn remove_symlink(dst: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt;
+        if fs::symlink_metadata(dst)?.file_type().is_symlink_dir() {
+            return fs::remove_dir(dst);
+        }
+    }
+    fs::remove_file(dst)
 }
 
 fn backup_path(dst: &Path) -> PathBuf {
@@ -182,6 +196,61 @@ fn create_symlink(src: &Path, dst: &Path) -> Result<()> {
                 .context(format!("creating symlink {} -> {}", dst.display(), src.display()))
         }
     })
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn ensure_replaces_wrong_dir_symlink() {
+        let dir = tempdir().unwrap();
+        let old_src = dir.path().join("old_src");
+        std::fs::create_dir(&old_src).unwrap();
+        let new_src = dir.path().join("new_src");
+        std::fs::create_dir(&new_src).unwrap();
+        let dst = dir.path().join("dst");
+        std::os::windows::fs::symlink_dir(&old_src, &dst).unwrap();
+
+        let ch = ensure(&new_src, &dst, false, false).unwrap();
+        assert_eq!(ch, Change::Updated);
+        assert!(paths_equal(&std::fs::read_link(&dst).unwrap(), &new_src));
+    }
+
+    #[test]
+    fn ensure_replaces_dangling_dir_symlink() {
+        // A directory symlink whose target no longer exists — the state every
+        // directory link is left in after the dotfiles root moves.
+        let dir = tempdir().unwrap();
+        let old_src = dir.path().join("old_src");
+        std::fs::create_dir(&old_src).unwrap();
+        let dst = dir.path().join("dst");
+        std::os::windows::fs::symlink_dir(&old_src, &dst).unwrap();
+        std::fs::remove_dir(&old_src).unwrap();
+
+        let new_src = dir.path().join("new_src");
+        std::fs::create_dir(&new_src).unwrap();
+
+        let ch = ensure(&new_src, &dst, false, false).unwrap();
+        assert_eq!(ch, Change::Updated);
+        assert!(paths_equal(&std::fs::read_link(&dst).unwrap(), &new_src));
+    }
+
+    #[test]
+    fn remove_deletes_our_dir_link() {
+        let dir = tempdir().unwrap();
+        let dotfiles_root = dir.path().join("dotfiles");
+        std::fs::create_dir(&dotfiles_root).unwrap();
+        let src = dotfiles_root.join("src");
+        std::fs::create_dir(&src).unwrap();
+        let dst = dir.path().join("dst");
+        std::os::windows::fs::symlink_dir(&src, &dst).unwrap();
+
+        let ch = remove_if_ours(&src, &dst, &dotfiles_root, false).unwrap();
+        assert_eq!(ch, Change::Removed);
+        assert!(fs::symlink_metadata(&dst).is_err());
+    }
 }
 
 #[cfg(all(test, unix))]
