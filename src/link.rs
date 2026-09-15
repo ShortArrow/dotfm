@@ -54,11 +54,15 @@ fn paths_equal(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Ensure `dst` is a symlink pointing at `src`. Idempotent.
-pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool) -> Result<Change> {
+/// Ensure `dst` is a symlink pointing at `src`. Idempotent unless `relink`,
+/// which re-creates a correct link under the current token: Windows records
+/// the creator's redirection trust level in the link, and a process under the
+/// Redirection Trust mitigation (an SSH session) follows only links made by
+/// an elevated actor.
+pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) -> Result<Change> {
     let state = inspect(src, dst).with_context(|| format!("inspecting {}", dst.display()))?;
     match state {
-        LinkState::CorrectLink => Ok(Change::Noop),
+        LinkState::CorrectLink if !relink => Ok(Change::Noop),
         LinkState::Missing => {
             if !dry_run {
                 create_parent(dst)?;
@@ -66,7 +70,7 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool) -> Result<Chan
             }
             Ok(Change::Created)
         }
-        LinkState::WrongLink { .. } => {
+        LinkState::CorrectLink | LinkState::WrongLink { .. } => {
             if !dry_run {
                 remove_symlink(dst)
                     .with_context(|| format!("removing stale symlink {}", dst.display()))?;
@@ -213,7 +217,7 @@ mod windows_tests {
         let dst = dir.path().join("dst");
         std::os::windows::fs::symlink_dir(&old_src, &dst).unwrap();
 
-        let ch = ensure(&new_src, &dst, false, false).unwrap();
+        let ch = ensure(&new_src, &dst, false, false, false).unwrap();
         assert_eq!(ch, Change::Updated);
         assert!(paths_equal(&std::fs::read_link(&dst).unwrap(), &new_src));
     }
@@ -232,9 +236,31 @@ mod windows_tests {
         let new_src = dir.path().join("new_src");
         std::fs::create_dir(&new_src).unwrap();
 
-        let ch = ensure(&new_src, &dst, false, false).unwrap();
+        let ch = ensure(&new_src, &dst, false, false, false).unwrap();
         assert_eq!(ch, Change::Updated);
         assert!(paths_equal(&std::fs::read_link(&dst).unwrap(), &new_src));
+    }
+
+    #[test]
+    fn ensure_relink_recreates_a_correct_dir_link() {
+        // A link created without elevation carries an untrusted redirection
+        // level; relink re-creates it under the current token even though it
+        // already points at the right place.
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::create_dir(&src).unwrap();
+        let dst = dir.path().join("dst");
+        std::os::windows::fs::symlink_dir(&src, &dst).unwrap();
+
+        assert_eq!(
+            ensure(&src, &dst, false, false, false).unwrap(),
+            Change::Noop
+        );
+        assert_eq!(
+            ensure(&src, &dst, false, false, true).unwrap(),
+            Change::Updated
+        );
+        assert!(paths_equal(&std::fs::read_link(&dst).unwrap(), &src));
     }
 
     #[test]
@@ -296,11 +322,30 @@ mod tests {
         std::fs::write(&src, "x").unwrap();
         let dst = dir.path().join("child/dst");
 
-        let ch = ensure(&src, &dst, false, false).unwrap();
+        let ch = ensure(&src, &dst, false, false, false).unwrap();
         assert_eq!(ch, Change::Created);
 
-        let ch = ensure(&src, &dst, false, false).unwrap();
+        let ch = ensure(&src, &dst, false, false, false).unwrap();
         assert_eq!(ch, Change::Noop);
+    }
+
+    #[test]
+    fn ensure_relink_recreates_a_correct_link() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::write(&src, "x").unwrap();
+        let dst = dir.path().join("dst");
+        std::os::unix::fs::symlink(&src, &dst).unwrap();
+
+        assert_eq!(
+            ensure(&src, &dst, false, false, false).unwrap(),
+            Change::Noop
+        );
+        assert_eq!(
+            ensure(&src, &dst, false, false, true).unwrap(),
+            Change::Updated
+        );
+        assert_eq!(std::fs::read_link(&dst).unwrap(), src);
     }
 
     #[test]
@@ -311,10 +356,10 @@ mod tests {
         let dst = dir.path().join("dst");
         std::fs::write(&dst, "existing").unwrap();
 
-        let err = ensure(&src, &dst, false, false).unwrap_err();
+        let err = ensure(&src, &dst, false, false, false).unwrap_err();
         assert!(err.to_string().contains("exists"));
 
-        let ch = ensure(&src, &dst, true, false).unwrap();
+        let ch = ensure(&src, &dst, true, false, false).unwrap();
         assert_eq!(ch, Change::BackedUpAndReplaced);
         assert!(dir.path().join("dst.bak").exists());
     }

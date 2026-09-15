@@ -10,11 +10,18 @@ use crate::os::{self, Os};
 use crate::registry::{self, Tool};
 use crate::style::Icons;
 
+/// Switches of one `apply` run, as typed on the command line.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ApplyOptions {
+    pub force: bool,
+    pub dry_run: bool,
+    pub relink: bool,
+}
+
 pub fn run(
     dotfiles_override: Option<&Path>,
     tools_filter: &[String],
-    force: bool,
-    dry_run: bool,
+    opts: ApplyOptions,
     icons: Icons,
 ) -> Result<ExitCode> {
     let cfg_path = Config::default_path()?;
@@ -54,7 +61,7 @@ pub fn run(
         }
 
         println!("{} {name}", icons.tool_header);
-        let ok = apply_tool(name, tool, &root, current_os, force, dry_run, icons)
+        let ok = apply_tool(name, tool, &root, current_os, opts, icons)
             .map_err(|e| {
                 eprintln!("  ! {name}: {e:#}");
             })
@@ -77,8 +84,7 @@ fn apply_tool(
     tool: &Tool,
     root: &Path,
     current_os: Os,
-    force: bool,
-    dry_run: bool,
+    opts: ApplyOptions,
     icons: Icons,
 ) -> Result<()> {
     for link in &tool.links {
@@ -92,9 +98,10 @@ fn apply_tool(
             if !item.src.exists() {
                 anyhow::bail!("src does not exist: {}", item.src.display());
             }
-            let change = link::ensure(&item.src, &item.dst, force, dry_run).with_context(|| {
-                format!("link {} -> {}", item.dst.display(), item.src.display())
-            })?;
+            let change = link::ensure(&item.src, &item.dst, opts.force, opts.dry_run, opts.relink)
+                .with_context(|| {
+                    format!("link {} -> {}", item.dst.display(), item.src.display())
+                })?;
             let badge = match change {
                 Change::Noop => icons.noop,
                 Change::Created => icons.link,
@@ -111,7 +118,7 @@ fn apply_tool(
     if let Some(script_map) = &tool.script {
         if let Some(script_rel) = script_map.pick(current_os) {
             let script_path = root.join(script_rel);
-            if dry_run {
+            if opts.dry_run {
                 println!("  would run script: {}", script_path.display());
             } else {
                 run_script(&script_path, current_os)?;
@@ -127,7 +134,7 @@ fn apply_tool(
         if hook.run.is_empty() {
             continue;
         }
-        if dry_run {
+        if opts.dry_run {
             println!("  would run: {}", hook.run.join(" "));
             continue;
         }

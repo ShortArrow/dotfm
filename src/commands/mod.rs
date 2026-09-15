@@ -33,9 +33,20 @@ pub fn dispatch(cli: Cli) -> Result<ExitCode> {
         Cmd::Remove { ref tools } => {
             remove::run(cli.dotfiles.as_deref(), tools, cli.dry_run, icons)
         }
-        Cmd::Apply { ref tools, force } => {
-            apply::run(cli.dotfiles.as_deref(), tools, force, cli.dry_run, icons)
-        }
+        Cmd::Apply {
+            ref tools,
+            force,
+            relink,
+        } => apply::run(
+            cli.dotfiles.as_deref(),
+            tools,
+            apply::ApplyOptions {
+                force,
+                dry_run: cli.dry_run,
+                relink,
+            },
+            icons,
+        ),
         Cmd::Status => status::run(cli.dotfiles.as_deref(), icons),
         Cmd::List => list::run(cli.dotfiles.as_deref(), icons),
         Cmd::Diff { ref tools, content } => {

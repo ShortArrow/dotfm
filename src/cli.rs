@@ -62,6 +62,12 @@ pub enum Cmd {
         /// Replace existing files/directories by backing them up as `.bak`.
         #[arg(long)]
         force: bool,
+
+        /// Re-create links that are already correct, under the current token.
+        /// Run elevated once when shells reached over SSH refuse the links:
+        /// Windows records the creator's trust level in each link.
+        #[arg(long)]
+        relink: bool,
     },
 
     /// Show which symlinks are in sync.

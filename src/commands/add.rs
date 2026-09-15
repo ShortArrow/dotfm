@@ -54,7 +54,16 @@ pub fn run(
     }
 
     if then_apply {
-        return apply::run(dotfiles_override, tools, force_on_apply, dry_run, icons);
+        return apply::run(
+            dotfiles_override,
+            tools,
+            apply::ApplyOptions {
+                force: force_on_apply,
+                dry_run,
+                relink: false,
+            },
+            icons,
+        );
     }
 
     if !added.is_empty() {
