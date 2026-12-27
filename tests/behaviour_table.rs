@@ -432,7 +432,7 @@ fn given_a_row_pinned_by_a_name_no_test_has_when_checked_then_the_row_is_reporte
 #[test]
 fn given_a_row_that_holds_and_names_no_test_when_checked_then_the_row_is_reported() {
     let table = table_with(
-        "| `help_lists_subcommands`, `version_is_printed` |",
+        "| `given_any_config_when_help_then_every_subcommand_has_a_line`, `help_lists_subcommands`, `version_is_printed` |",
         "| none (seen once) |",
     );
 

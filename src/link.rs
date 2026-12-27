@@ -238,6 +238,32 @@ mod backup_tests {
     use super::*;
     use tempfile::tempdir;
 
+    /// A path no system will look at: it holds a NUL character. It stands for
+    /// any destination whose state cannot be read, such as one in a folder
+    /// the user may not enter.
+    const UNREADABLE: &str = "bad\0name";
+
+    #[test]
+    fn given_a_destination_that_cannot_be_examined_when_ensured_then_it_is_an_error_not_absent() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::write(&src, "from dotfiles").unwrap();
+
+        let err = ensure(&src, Path::new(UNREADABLE), false, true, false).unwrap_err();
+
+        assert!(format!("{err:#}").contains("inspecting bad"), "{err:#}");
+    }
+
+    #[test]
+    fn given_a_destination_that_cannot_be_examined_when_removed_then_it_is_an_error_not_absent() {
+        let dir = tempdir().unwrap();
+
+        let err =
+            remove_if_ours(Path::new("src"), Path::new(UNREADABLE), dir.path(), true).unwrap_err();
+
+        assert!(format!("{err:#}").contains("stat bad"), "{err:#}");
+    }
+
     #[test]
     fn ensure_dry_run_reports_a_parent_that_is_a_file() {
         // Given a regular file where the destination's parent folder must be

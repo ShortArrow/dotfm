@@ -16,8 +16,18 @@ A row that differs carries an id (`D2`…), has `none (differs today)` as Pinned
 - a subcommand or a long flag in the clap definition (`src/cli.rs`) appears in no When cell (`help`, `--help` and `--version`, which clap adds, are not counted);
 - a row id is used twice, or the list at the end and the ids in the Today column name different rows.
 
-It does not check that the assertions of a test are the row's Then.
-The tests in `tests/behaviour.rs` were written from the rows, one row each, with the row's Given, When and Then in the name; the older tests were read against their rows.
+It does not check that the assertions of a test are the row's Then; that is compared by reading the test beside its row.
+
+Behaviour that no row describes shows as a change to the code that no test notices: `cargo mutants` lists those.
+Three of them change nothing a user can see, and have no row:
+
+- the loop bound in `Config::disable` (`<` or `<=`: the extra turn finds no entry);
+- `init_tracing`, because the program writes no log line (row X6);
+- `Config::set_dotfiles_root`, which no command calls.
+
+Two rows are held on part of the machines only.
+C1: the exit code of `doctor` follows the machine's Developer Mode on Windows, and the test expects the half the machine has.
+P30 and R12: the unreadable destination is a path with a NUL character, not a folder the user may not enter.
 
 ## States
 
@@ -68,6 +78,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A13 | config with a syntax error | `add foo` | error shows the line; config untouched | `given_a_config_that_does_not_parse_when_add_then_the_line_is_shown_and_the_config_kept` | as Then |
 | A14 | config without `enabled` | `add foo` | the key is created | `given_a_config_without_enabled_when_add_then_the_key_is_created` | as Then |
 | A15 | the write of the config is interrupted | `add foo` | the old config survives whole | none (differs today) | **D11** the file is written in place, so an interrupted write can leave it cut short; shown by `given_a_config_when_add_then_today_the_file_is_rewritten_in_place` |
+| A16 | enabled `foo` | `add bar` | `enabled` lists both, in alphabetical order | `given_an_enabled_tool_when_add_another_then_the_enabled_list_is_in_alphabetical_order` | as Then |
 
 ## `apply`
 
@@ -80,12 +91,12 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P5 | enabled | `apply nosuch` | error says the tool is unknown | none (differs today) | **D15** the error says the tool is not enabled, the words a known tool gets; no link is made; shown by `given_an_unknown_name_when_apply_names_it_then_today_the_error_says_not_enabled` |
 | P6 | occupied | `apply` | error names the file and `--force`; the file is untouched | `given_a_file_at_a_destination_when_apply_then_the_file_and_force_are_named_and_the_file_kept` | as Then |
 | P7 | occupied at the second of two links | `apply` | no link of the tool is made; every blocked link is named | `apply_creates_no_link_when_a_later_destination_is_occupied`, `apply_names_every_blocked_link` | as Then |
-| P8 | occupied | `apply --force` | the file moves to `<dst>.bak`; the link is made | `ensure_force_backs_up_when_no_backup_exists` | as Then |
+| P8 | occupied | `apply --force` | the file moves to `<dst>.bak`; the link is made | `given_a_file_at_a_destination_when_apply_force_then_it_moves_to_bak_and_the_link_is_made`, `ensure_force_backs_up_when_no_backup_exists` (the move to the backup only) | as Then |
 | P9 | occupied by a directory | `apply --force` | the directory moves to `<dst>.bak` with its contents | `given_a_directory_at_a_destination_when_apply_force_then_it_moves_to_bak_with_its_contents` | as Then |
 | P10 | occupied, and `<dst>.bak` exists | `apply --force` | error names the `.bak`; both files untouched | `ensure_force_keeps_an_existing_backup` | as Then |
 | P11 | a link points somewhere else | `apply` | the link is re-pointed | `given_a_link_that_points_somewhere_else_when_apply_then_it_is_pointed_at_the_source`, `ensure_replaces_wrong_dir_symlink` (windows, a directory link) | as Then |
 | P12 | source gone | `apply` | error names the missing source; exit 1 | `given_a_source_that_is_gone_when_apply_then_the_source_is_named_and_exit_is_1` | as Then |
-| P13 | a file sits where a parent folder of a destination is needed | `apply`, and `--dry-run apply` | error names that file; the dry run reports the same | `apply_creates_no_link_when_a_later_parent_cannot_be_created`, `dry_run_apply_reports_a_parent_that_cannot_be_created` | as Then |
+| P13 | a file sits where a parent folder of a destination is needed | `apply`, and `--dry-run apply` | error names that file; the dry run reports the same | none (differs today) | **D17** on Linux and macOS the error is the system's "Not a directory" for the destination and does not name the file in the way; no link is made; shown by `given_a_file_where_a_folder_is_needed_when_apply_then_today_the_blocking_file_is_not_named`; on Windows the row holds, by `given_a_file_where_a_folder_is_needed_when_apply_or_dry_run_apply_then_that_file_is_named`; that no link is made is also held by `apply_creates_no_link_when_a_later_parent_cannot_be_created` and `dry_run_apply_reports_a_parent_that_cannot_be_created` |
 | P14 | enabled | `--dry-run apply` | prints what would be linked; nothing changes | `given_an_enabled_tool_when_dry_run_apply_then_the_links_are_named_and_none_is_made` | as Then |
 | P15 | applied | `apply --relink` | every correct link is made again and still points at its source | `given_applied_links_when_apply_relink_then_each_link_is_made_again_and_still_correct` | as Then |
 | P16 | tool with `post_apply` | `apply` / `--dry-run apply` | the hook runs after the links / is only named | `given_a_tool_with_a_hook_when_apply_then_it_runs_and_when_dry_run_apply_it_is_only_named`, `post_apply_hook_runs_and_respects_dry_run` (unix) | as Then |
@@ -98,6 +109,11 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P23 | no config / damaged config | `apply` | error says to run `init` / shows the line | `given_no_config_or_one_that_does_not_parse_when_apply_then_init_or_the_line_is_named` | as Then |
 | P24 | two tools, one blocked | `apply` | the other tool is applied; exit 1 | `given_two_tools_and_one_blocked_when_apply_then_the_other_is_applied_and_exit_is_1` | as Then |
 | P25 | symlinks cannot be made (Windows without Developer Mode or elevation) | `apply` | error says why and what to turn on | `given_windows_refuses_the_privilege_when_a_link_is_made_then_the_error_names_what_to_turn_on` (windows; the refusal is fed in as the system's error code 1314, not provoked) | as Then |
+| P26 | tool with `script` | `apply` / `--dry-run apply` | the script runs / is only named | `given_a_tool_with_a_script_when_apply_then_it_runs_and_when_dry_run_apply_it_is_only_named` | as Then |
+| P27 | the `script` of a tool fails | `apply` | error names the script; exit 1 | `given_a_script_that_fails_when_apply_then_the_script_is_named_and_exit_is_1` | as Then |
+| P28 | a tool whose `platforms`, and a hook whose `os`, name this OS | `apply` | the tool is linked and the hook runs; `list` adds no OS note | `given_a_tool_and_a_hook_that_name_this_os_when_apply_then_the_tool_is_linked_and_the_hook_runs` | as Then |
+| P29 | a destination written with `$HOME` where only `USERPROFILE` is set (Windows), or with `$USERPROFILE` where only `HOME` is set | `apply` | both names mean the home folder | `given_only_one_of_home_and_userprofile_is_set_when_apply_then_the_other_name_means_the_same` | as Then |
+| P30 | a destination whose state cannot be read (for a reason other than its absence) | `apply`, `--dry-run apply` | error names the destination; it is not taken for absent | `given_a_destination_that_cannot_be_examined_when_ensured_then_it_is_an_error_not_absent` (the unreadable path is one with a NUL character, which every system refuses; a folder the user may not enter is not built) | as Then |
 
 ## `remove`
 
@@ -111,9 +127,10 @@ Not applicable to this program: network (it uses none) and a second device (each
 | R6 | source gone | `remove foo` | the dangling link is deleted | none (differs today) | **D6** on Windows always, and on Linux and macOS when the path of the dotfiles root goes through a symlink, the link is kept and the reason given is "points outside dotfiles_root", which is untrue; the tool is disabled, so nothing manages the link any more; shown by `given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_false_reason`; with a plain path on Linux the row holds, by `given_a_source_that_is_gone_and_a_plain_root_path_when_remove_on_linux_then_the_link_is_deleted` |
 | R7 | enabled tool no longer in the registry | `remove bar` | disabled; told that its links cannot be found and stay on disk | none (differs today) | **D9** disabled with "not in registry anymore"; no word that the links stay; shown by `given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned` |
 | R8 | registry missing or damaged | `remove foo` | error; config untouched | `given_no_registry_when_remove_then_error_and_the_config_is_kept` | as Then |
-| R9 | tool with `script` and no `unscript` | `remove foo` | warning that manual cleanup may be needed | `given_a_tool_with_script_and_no_unscript_when_remove_then_manual_cleanup_is_warned` | as Then |
+| R9 | tool with `script` and no `unscript` | `remove foo` | warning that manual cleanup may be needed; a tool without `script` gets no warning | `given_a_tool_with_script_and_no_unscript_when_remove_then_manual_cleanup_is_warned` | as Then |
 | R10 | two tools named, the second fails part-way | `remove foo bar` | config matches what was really removed | none (differs today) | **D10** the config is saved only at the end, so after an error `foo` stays enabled though its links are gone; shown on Linux and macOS by `given_the_second_tool_fails_when_remove_two_then_today_the_first_stays_enabled_without_links` |
 | R11 | `enabled = "foo"` | `remove foo` | error naming the key and the type | none (differs today) | **D2** says "not enabled: foo", exit 0; shown by `given_enabled_is_a_string_when_remove_then_today_it_says_not_enabled` |
+| R12 | a destination whose state cannot be read (for a reason other than its absence) | `remove foo` | error names the destination; it is not reported as absent | `given_a_destination_that_cannot_be_examined_when_removed_then_it_is_an_error_not_absent` (a path with a NUL character, as in P30) | as Then |
 
 ## `status`, `list`, `diff`, `doctor`
 
@@ -127,31 +144,43 @@ Not applicable to this program: network (it uses none) and a second device (each
 | S6 | enabled tool no longer in the registry | `status`, `diff` | named as missing from the registry; exit 1 | `given_an_enabled_tool_gone_from_the_registry_when_status_or_diff_then_it_is_named_and_exit_is_1` | as Then |
 | S7 | `enabled = "foo"` | `status` | error naming the key and the type | none (differs today) | **D2** "no tools enabled", exit 0; shown by `given_enabled_is_a_string_when_status_then_today_it_says_no_tools_are_enabled` |
 | S8 | config without `dotfiles_root` | `status` | error says the key is missing | none (differs today) | **D4** the error says to pass `--dotfiles` or run `init`, and `init` then refuses because the config exists; shown by `given_a_config_without_dotfiles_root_when_status_then_today_the_error_says_to_run_init` |
+| S9 | a link made by hand that reaches the source through another spelling of its path (`bar/../bar/c`; on Windows, which resolves `..` when it stores a link, `BAR\c`) | `status` | the link is ok; exit 0 | `given_a_link_made_by_hand_through_another_spelling_of_the_source_when_status_then_it_is_ok` | as Then |
+| S10 | a link made by hand whose target is a relative path that the system follows to the source | `status` | the link is ok | none (differs today) | **D18** the link is called wrong, exit 1, because the relative target is read from the folder the command runs in, not from the folder of the link; `apply` would make it again; shown by `given_a_link_made_by_hand_with_a_relative_target_when_status_then_today_it_is_called_wrong` |
 | L1 | any config | `list` | every tool with an enabled mark, its description, and an OS note | `given_a_config_when_list_then_each_tool_has_its_mark_description_and_os_note` | as Then |
 | L2 | no config, cwd holds `dotfm.toml` | `list` | the tools, none marked | `given_no_config_in_the_dotfiles_folder_when_list_then_the_tools_are_shown_unmarked` | as Then |
 | L3 | no config, elsewhere | `list` | error says how to point at a root | `given_no_config_outside_a_dotfiles_folder_when_list_then_the_error_names_the_dotfiles_flag` | as Then |
 | L4 | config with a syntax error | `list` | error shows the file and line | none (differs today) | **D3** says "no config found", which is untrue; shown by `given_a_config_that_does_not_parse_when_list_then_today_it_says_no_config_was_found` |
-| F1 | applied | `diff` | registry drift and link drift, all in sync; exit 0 | `given_applied_links_when_diff_then_both_layers_are_shown_in_sync_and_exit_is_0`, `diff_reports_each_layer` (unix) | as Then |
-| F2 | occupied by a file | `diff --content` | the difference between the file and the source | `given_a_file_at_a_destination_when_diff_content_then_the_difference_to_the_source_is_shown`, `diff_content_flag_shows_unified_diff` (unix) | as Then |
-| F3 | applied | `diff nosuch` | error: unknown tool | none (differs today) | **D13** prints the headings and nothing else, exit 0; shown by `given_applied_links_when_diff_names_an_unknown_tool_then_today_nothing_is_said_about_it` |
+| F1 | applied, and every tool of the registry is enabled | `diff` | registry drift and link drift, each said to be in sync; exit 0 | `given_applied_links_when_diff_then_both_layers_are_shown_in_sync_and_exit_is_0`, `diff_reports_each_layer` (unix) | as Then |
+| F2 | occupied by a file | `diff --content` | the difference between the file and the source | `given_a_file_at_a_destination_when_diff_content_then_the_difference_to_the_source_is_shown`, `given_text_files_when_diff_content_then_nothing_is_called_binary_and_no_conflict_means_no_diff`, `diff_content_flag_shows_unified_diff` (unix) | as Then |
+| F3 | applied | `diff nosuch` | error: unknown tool | none (differs today) | **D13** prints what `diff` prints without the line that says the links are in sync, and no word about `nosuch`; exit 0; shown by `given_applied_links_when_diff_names_an_unknown_tool_then_today_nothing_is_said_about_it` |
 | F4 | `bar` not enabled | `diff bar` | shows the links enabling it would need as missing; exit 1 | `given_a_tool_that_is_not_enabled_when_diff_names_it_then_the_links_it_would_need_are_shown` | as Then |
-| C1 | applied | `doctor` | home, config folder and root, one line each; on Windows also Developer Mode | `given_applied_links_when_doctor_then_the_environment_and_the_root_are_reported` | as Then |
-| C2 | tool without a doctor script | `doctor foo` | says the tool has no doctor script | none (differs today) | **D13** prints nothing, exit 0; shown by `given_a_tool_without_doctor_script_when_doctor_names_it_then_today_nothing_is_said_about_it` |
+| F5 | applied `foo`; other tools of the registry are not enabled | `diff` | each tool that is for this OS and not enabled is named as available; that is no drift; exit 0 | `given_a_tool_that_is_not_enabled_when_diff_then_it_is_named_as_available_and_exit_is_0` | as Then |
+| F6 | enabled, links never made | `diff` | each link is named as missing; nothing is said to be in sync; exit 1 | `given_links_never_made_when_diff_then_each_is_named_missing_and_nothing_is_called_in_sync` | as Then |
+| F7 | fresh | `diff` | says there are no tools to check; exit 0 | `given_a_fresh_config_when_diff_then_it_says_there_is_nothing_to_check_and_exit_is_0` | as Then |
+| F8 | occupied by a file | `diff` | the conflict is named; a note says `--content` shows the difference; exit 1 | `given_a_file_at_a_destination_when_diff_then_the_conflict_is_named_and_content_is_offered` | as Then |
+| F9 | occupied by a binary file | `diff --content` | says the files are binary and shows no diff | `given_a_binary_file_at_a_destination_when_diff_content_then_it_says_the_diff_is_suppressed` | as Then |
+| F10 | applied | `diff --content` | says there is no file conflict to diff; exit 0 | `given_text_files_when_diff_content_then_nothing_is_called_binary_and_no_conflict_means_no_diff` | as Then |
+| C1 | applied | `doctor` | home, config folder and root, one line each, all ok; on Windows also Developer Mode, on or off as the machine has it; exit 0, or 1 on Windows with Developer Mode off | `given_applied_links_when_doctor_then_the_environment_and_the_root_are_reported` (the test reads the machine's setting and expects the half that applies; it does not switch the setting) | as Then |
+| C2 | tool without a doctor script | `doctor foo` | says the tool has no doctor script | none (differs today) | **D13** prints exactly what plain `doctor` prints, with the same exit code, and no word about `foo`; shown by `given_a_tool_without_doctor_script_when_doctor_names_it_then_today_nothing_is_said_about_it` |
 | C3 | unknown tool | `doctor nosuch` | "not in registry"; exit 1 | `given_an_unknown_tool_when_doctor_names_it_then_it_says_not_in_registry_and_exit_is_1` | as Then |
 | C4 | a doctor script fails | `doctor foo` | says so; exit 2 | `given_a_doctor_script_that_fails_when_doctor_names_the_tool_then_it_says_so_and_exit_is_2` | as Then |
 | C5 | applied | `doctor --no-generic foo` | only the doctor script of `foo` runs; the generic checks are skipped | `given_a_tool_with_doctor_script_when_doctor_no_generic_then_only_the_script_runs` | as Then |
+| C6 | a link missing, a file in the way of another | `doctor` | each is named with its tool and its mark; exit 1 | `given_a_link_missing_and_a_file_in_the_way_when_doctor_then_each_is_named_and_exit_is_1` | as Then |
+| C7 | fresh | `doctor` | says no tools are enabled | `given_a_fresh_config_when_doctor_then_it_says_no_tools_are_enabled` | as Then |
+| C8 | `XDG_CONFIG_HOME` names a folder that does not exist | `doctor` | that line is marked wrong, the others stay ok; exit 1 | `given_a_config_folder_that_does_not_exist_when_doctor_then_it_is_marked_and_exit_is_1` | as Then |
+| C9 | Windows; the registry query for Developer Mode fails, or answers 0 | `doctor` | Developer Mode is reported as off | `given_the_registry_answers_when_developer_mode_is_read_then_only_a_found_value_of_1_is_on` (windows; the answers are fed to the function that reads them) | as Then |
 
 ## Command line
 
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
 | X1 | any | no subcommand, an unknown one, or an unknown flag | usage error naming the mistake; exit 2 | `given_no_or_an_unknown_subcommand_or_flag_then_the_mistake_is_named_and_exit_is_2` | as Then |
-| X2 | any | `--help`, `--version` | the subcommands / the version of the build | `help_lists_subcommands`, `version_is_printed` | as Then |
+| X2 | any | `--help`, `--version` | the subcommands / the version of the build | `given_any_config_when_help_then_every_subcommand_has_a_line`, `help_lists_subcommands`, `version_is_printed` | as Then |
 | X3 | any | `doctor --all foo` | error: the two cannot be combined | `given_doctor_all_with_a_tool_name_then_the_error_says_they_cannot_be_combined` | as Then |
 | X4 | config points at root A | `--dotfiles B <command>` | root B is used for this run only | `given_a_config_for_one_root_when_dotfiles_names_another_then_that_one_is_used_for_this_run` | as Then |
 | X5 | any | the run is interrupted (Ctrl+C) during `apply` | links made so far stay; a rerun makes the rest | `given_one_link_of_two_made_when_apply_then_the_made_one_stays_and_the_rest_is_made` (the state an interruption leaves, not the signal) | as Then |
 | X6 | any | `--verbose <command>` | more detail about what the command does is printed | none (differs today) | **D14** nothing more is printed: the program writes no log line at any level; shown by `given_any_command_when_verbose_then_today_nothing_more_is_printed` |
-| X7 | any | `--icons plain <command>`, `--icons nerd <command>` | the marks in the output are ASCII / Nerd Font glyphs, whatever `NERD_FONT` says | `icon_resolution` | as Then |
+| X7 | any | `--icons plain <command>`, `--icons nerd <command>` | the marks in the output are ASCII / Nerd Font glyphs, whatever `NERD_FONT` says | `given_nerd_font_says_otherwise_when_icons_plain_or_nerd_then_the_flag_decides_the_marks`, `icon_resolution` | as Then |
 
 ## Rows that differ from what the user expects
 
@@ -171,5 +200,7 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | D7 | A9, S5 | a tool not for this OS can be enabled, and `status` then fails for good |
 | D4 | I3, S8 | the error tells the user to run `init` when `init` is what failed or cannot help |
 | D15 | P5 | `apply` with an unknown name says "not enabled", where `add` says the tool is unknown and lists the tools |
+| D17 | P13 | on Linux and macOS, a file where a folder is needed gives "Not a directory" for the destination, not the name of the file in the way |
+| D18 | S10 | `status` calls a hand-made link wrong when its target is a relative path, though the system follows it to the source |
 | D13 | F3, C2 | `diff nosuch` and `doctor <tool without script>` print nothing and exit 0 |
 | D14 | X6 | `--verbose` prints nothing more than a run without it |
