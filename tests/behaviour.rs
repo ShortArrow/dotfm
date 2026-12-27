@@ -617,10 +617,11 @@ fn given_a_name_that_is_not_enabled_or_unknown_when_remove_then_it_says_so_and_c
     assert!(world.is_link("a"));
 }
 
-#[cfg(windows)]
+/// Seen on Windows always, and on macOS where the path of the dotfiles root
+/// goes through a symlink, as its temporary folder does.
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
-fn given_a_source_that_is_gone_when_remove_then_today_on_windows_the_link_stays_with_a_false_reason()
- {
+fn given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_false_reason() {
     let world = World::applied(&["foo"]);
     std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
 
@@ -632,9 +633,9 @@ fn given_a_source_that_is_gone_when_remove_then_today_on_windows_the_link_stays_
     assert!(!world.config_text().contains("foo"));
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
-fn given_a_source_that_is_gone_when_remove_then_on_linux_and_macos_the_dangling_link_is_deleted() {
+fn given_a_source_that_is_gone_when_remove_then_on_linux_the_dangling_link_is_deleted() {
     let world = World::applied(&["foo"]);
     std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
 
