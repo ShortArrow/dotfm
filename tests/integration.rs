@@ -69,10 +69,11 @@ fn dry_run_add_apply_previews_the_newly_enabled_tool() {
     let before = std::fs::read_to_string(&config).unwrap();
 
     dotfm()
-        .args(["--dry-run", "add", "foo", "--apply"])
+        .args(["--icons", "plain", "--dry-run", "add", "foo", "--apply"])
         .assert()
-        .success()
-        .stdout(predicate::str::contains("enabled foo"));
+        .stdout(predicate::str::contains("==> foo"))
+        .stdout(predicate::str::contains(format!("link   {dst}")))
+        .success();
 
     assert_eq!(std::fs::read_to_string(&config).unwrap(), before);
     assert!(std::fs::symlink_metadata(home.path().join("foo")).is_err());
