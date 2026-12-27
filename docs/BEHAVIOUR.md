@@ -6,6 +6,7 @@ Each row is one Given / When / Then.
 **Today** says whether the current behaviour matches Then.
 
 The Today column was observed on Windows 11 at commit `836ab73` with `tools/observe-behaviour.sh`, except rows marked *read*, which come from reading the code and were not run.
+Rows I7, I8, P7 and P13 were fixed after that commit; their Today column is at `ec48c73` and rests on the tests named in Pinned, not on a new observation.
 Rows that differ carry an id (`D1`…) and are listed again at the end.
 
 ## States
@@ -34,8 +35,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | I4 | no config | `init --dotfiles <dir without dotfm.toml>` | error names the folder; nothing is written | none | as Then (*read*) |
 | I5 | config exists | `init` | error; config untouched; `--force` is named | none | as Then |
 | I6 | enabled or applied | `init --force` | config is replaced; the user is told that the enabled list is emptied and that existing links stay on disk unmanaged | none | **D8** the list is emptied and the links stay, with no word about either |
-| I7 | no config | `--dry-run init` | prints what would be created; no file is written | none | **D1** the config is written |
-| I8 | enabled | `--dry-run init --force` | prints what would be replaced; config untouched | none | **D1** the config is replaced and `enabled` is emptied |
+| I7 | no config | `--dry-run init` | prints what would be created; no file is written | `given_no_config_when_dry_run_init_then_no_config_is_written` | as Then |
+| I8 | enabled | `--dry-run init --force` | prints what would be replaced; config untouched | `given_enabled_tools_when_dry_run_init_force_then_the_enabled_list_is_kept` | as Then |
 | I9 | config with a syntax error | `init` | error says the file exists and how to replace it | none | as Then |
 
 ## `add`
@@ -68,13 +69,13 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P4 | enabled `foo`, `bar` not enabled | `apply bar` | error: not enabled; nothing changes | none | as Then |
 | P5 | enabled | `apply nosuch` | error says the tool is unknown | none | as Then in effect; the message says "not enabled", not "unknown" |
 | P6 | occupied | `apply` | error names the file and `--force`; the file is untouched | none on Windows | as Then |
-| P7 | occupied at the second of two links | `apply` | no link of the tool is made; every blocked link is named | none | **D12** the first link is made before the stop (open pull request 6 changes this) |
+| P7 | occupied at the second of two links | `apply` | no link of the tool is made; every blocked link is named | `apply_creates_no_link_when_a_later_destination_is_occupied`, `apply_names_every_blocked_link` | as Then |
 | P8 | occupied | `apply --force` | the file moves to `<dst>.bak`; the link is made | `ensure_force_backs_up_when_no_backup_exists` | as Then |
 | P9 | occupied by a directory | `apply --force` | the directory moves to `<dst>.bak` with its contents | none | as Then |
 | P10 | occupied, and `<dst>.bak` exists | `apply --force` | error names the `.bak`; both files untouched | `ensure_force_keeps_an_existing_backup` | as Then |
 | P11 | a link points somewhere else | `apply` | the link is re-pointed | none on Windows | as Then (*read*) |
 | P12 | source gone | `apply` | error names the missing source; exit 1 | none | as Then |
-| P13 | a file sits where a parent folder of a destination is needed | `apply`, and `--dry-run apply` | error names that file; the dry run reports the same | none | **D12** the dry run previews the link as fine (open pull request 6 changes this) |
+| P13 | a file sits where a parent folder of a destination is needed | `apply`, and `--dry-run apply` | error names that file; the dry run reports the same | `apply_creates_no_link_when_a_later_parent_cannot_be_created`, `dry_run_apply_reports_a_parent_that_cannot_be_created` | as Then |
 | P14 | enabled | `--dry-run apply` | prints what would be linked; nothing changes | `dry_run_does_not_touch_filesystem` (unix) | as Then |
 | P15 | applied | `apply --relink` | every correct link is made again | none | as Then for the dry run; the real run was not observed |
 | P16 | tool with `post_apply` | `apply` / `--dry-run apply` | the hook runs after the links / is only named | `post_apply_hook_runs_and_respects_dry_run` (unix) | as Then (*read* on Windows) |
@@ -145,7 +146,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D1 | I7, I8 | `--dry-run init` writes the config, and with `--force` it empties the enabled list, under a flag that promises to touch nothing |
 | D11 | A15 | the config is written in place; an interrupted write can cut it short (*read*) |
 | D10 | R10 | after an error part-way through `remove`, the config still lists a tool whose links are gone (*read*) |
 | D6 | R6 | on Windows `remove` leaves a dangling link, gives an untrue reason, and disables the tool anyway |
@@ -157,4 +157,3 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | D7 | A9, S5 | a tool not for this OS can be enabled, and `status` then fails for good |
 | D4 | I3, S8 | the error tells the user to run `init` when `init` is what failed or cannot help |
 | D13 | F3, C2 | `diff nosuch` and `doctor <tool without script>` print nothing and exit 0 |
-| D12 | P7, P13 | a tool is left half-applied when a later link is blocked (open pull request 6) |
