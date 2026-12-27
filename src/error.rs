@@ -27,4 +27,7 @@ pub enum Error {
         "destination {path} exists and is not a symlink managed by dotfm; use --force to back it up and replace"
     )]
     DestinationOccupied { path: PathBuf },
+
+    #[error("cannot back up {path}: {backup} already exists. move or delete {backup}, then rerun")]
+    BackupOccupied { path: PathBuf, backup: PathBuf },
 }

@@ -136,6 +136,7 @@
   3. `wrong link` や `missing` なら作成する。
   4. `existing file` や `existing directory` ならそのリンクは中止し、明確な
      エラーを出す。`--force` 指定時は `.bak` 拡張子でバックアップしてから置換。
+     `.bak` のパスが既にある場合は、そのリンクをエラーで中断し、どちらのファイルにも触れない。
 - その後、ツールの `post_apply` フック（コマンドトークン配列）を実行。
 - `script` のみで定義されたツールは、対応プラットフォームのスクリプトを実行
   （Windows は `pwsh`、Linux は `bash`）。
