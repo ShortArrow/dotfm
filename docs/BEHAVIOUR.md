@@ -25,8 +25,9 @@ Three of them change nothing a user can see, so no test can notice them:
 - `init_tracing`: the program writes no log line, which row X6 lists as a difference;
 - `Config::set_dotfiles_root`, which no command calls.
 
-Four rows are held by less than the event they describe; each says so in its Pinned cell.
+Six rows are held by less than the event they describe; each says so in its Pinned cell.
 C1: the exit code of `doctor` follows the machine's Developer Mode on Windows, and the test expects the half the machine has.
+C6 and C8: on a Windows machine with Developer Mode off, `doctor` exits 1 whatever else is wrong, so there only the marked lines show the row; elsewhere the exit code shows it too.
 P25: the refusal to create a symlink is fed in as the system's error code, not provoked.
 P30 and R12: the unreadable destination is a path with a NUL character, not a folder the user may not enter.
 
@@ -166,9 +167,9 @@ Not applicable to this program: network (it uses none) and a second device (each
 | C3 | unknown tool | `doctor nosuch` | "not in registry"; exit 1 | `given_an_unknown_tool_when_doctor_names_it_then_it_says_not_in_registry_and_exit_is_1` | as Then |
 | C4 | a doctor script fails | `doctor foo` | says so; exit 2 | `given_a_doctor_script_that_fails_when_doctor_names_the_tool_then_it_says_so_and_exit_is_2` | as Then |
 | C5 | enabled `foo` with a link missing; `checked` has a doctor script | `doctor --no-generic checked` | only the doctor script of `checked` runs; the generic checks are skipped, so the missing link is not reported; exit 0 | `given_a_tool_with_doctor_script_when_doctor_no_generic_then_only_the_script_runs` | as Then |
-| C6 | a link missing, a file in the way of another | `doctor` | each is named with its tool and its mark; exit 1 | `given_a_link_missing_and_a_file_in_the_way_when_doctor_then_each_is_named_and_exit_is_1` | as Then |
+| C6 | a link missing, a file in the way of another | `doctor` | each is named with its tool and its mark; exit 1 | `given_a_link_missing_and_a_file_in_the_way_when_doctor_then_each_is_named_and_exit_is_1` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
 | C7 | fresh | `doctor` | says no tools are enabled | `given_a_fresh_config_when_doctor_then_it_says_no_tools_are_enabled` | as Then |
-| C8 | `XDG_CONFIG_HOME` names a folder that does not exist | `doctor` | that line is marked wrong, the others stay ok; exit 1 | `given_a_config_folder_that_does_not_exist_when_doctor_then_it_is_marked_and_exit_is_1` | as Then |
+| C8 | `XDG_CONFIG_HOME` names a folder that does not exist | `doctor` | that line is marked wrong, the others stay ok; exit 1 | `given_a_config_folder_that_does_not_exist_when_doctor_then_it_is_marked_and_exit_is_1` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
 | C9 | Windows; the registry query for Developer Mode fails, or answers 0 | `doctor` | Developer Mode is reported as off | `given_the_registry_answers_when_developer_mode_is_read_then_only_a_found_value_of_1_is_on` (windows; the answers are fed to the function that reads them) | as Then |
 
 ## Command line
