@@ -2,12 +2,23 @@
 
 What a user can do with `dotfm`, in each state that changes the outcome, and what they expect to happen.
 Each row is one Given / When / Then.
-**Pinned** names the test that fails if the row stops holding; `unix` marks a test that does not run on Windows; `none` means no test.
+**Pinned** names the tests that fail if the row stops holding, or is `none`; a note in parentheses says where a test does not run (`unix`, `windows`) or which part of the row it covers.
 **Today** says whether the current behaviour matches Then.
+Rows that differ carry an id (`D2`…) and are listed again at the end.
 
-The Today column was observed on Windows 11 at commit `836ab73` with `tools/observe-behaviour.sh`, except rows marked *read*, which come from reading the code and were not run.
-Rows I7, I8, P7 and P13 were fixed after that commit; their Today column is at `ec48c73` and rests on the tests named in Pinned, not on a new observation.
-Rows that differ carry an id (`D1`…) and are listed again at the end.
+## What keeps this table true
+
+`tests/behaviour_table.rs` runs with `cargo test` and fails when:
+
+- a Pinned cell names something that is not a test, or is neither `none` nor test names;
+- a subcommand or a long flag in the clap definition (`src/cli.rs`) appears in no When cell (`help`, `--help` and `--version`, which clap adds, are not counted);
+- a row id is used twice, or the list at the end and the ids in the Today column name different rows.
+
+It does not check that a row's Then is what its pinned test asserts; a person reads the test for that.
+
+A row whose Pinned is `none` is held by nothing.
+Its Today is what one person saw on Windows 11, or read in the code where it says *read*, and it can be stale.
+Each such row is to get a test of its own, the rows that differ first.
 
 ## States
 
@@ -29,8 +40,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
-| I1 | no config, cwd holds `dotfm.toml` | `init` | config is created with this folder as root and an empty `enabled` | `init_add_apply_status_remove_flow` (unix, with `--dotfiles`) | as Then |
-| I2 | no config | `init --dotfiles <dir with dotfm.toml>` | config is created with that root | same | as Then |
+| I1 | no config, cwd holds `dotfm.toml` | `init` | config is created with this folder as root and an empty `enabled` | none | as Then |
+| I2 | no config | `init --dotfiles <dir with dotfm.toml>` | config is created with that root | `init_add_apply_status_remove_flow` (unix) | as Then |
 | I3 | no config, cwd has no `dotfm.toml` | `init` | error says to pass `--dotfiles` or to run from the dotfiles folder | none | **D4** the error says "run `dotfm init` first", which is the command just run |
 | I4 | no config | `init --dotfiles <dir without dotfm.toml>` | error names the folder; nothing is written | none | as Then (*read*) |
 | I5 | config exists | `init` | error; config untouched; `--force` is named | none | as Then |
@@ -65,15 +76,15 @@ Not applicable to this program: network (it uses none) and a second device (each
 |---|---|---|---|---|---|
 | P1 | fresh | `apply` | told nothing is enabled and how to enable; exit 0 | none | as Then |
 | P2 | enabled | `apply` | each link is made and named | `init_add_apply_status_remove_flow` (unix) | as Then |
-| P3 | applied | `apply` again | every link reported as already correct; nothing changes | same (unix) | as Then |
+| P3 | applied | `apply` again | every link reported as already correct; nothing changes | `init_add_apply_status_remove_flow` (unix) | as Then |
 | P4 | enabled `foo`, `bar` not enabled | `apply bar` | error: not enabled; nothing changes | none | as Then |
 | P5 | enabled | `apply nosuch` | error says the tool is unknown | none | as Then in effect; the message says "not enabled", not "unknown" |
-| P6 | occupied | `apply` | error names the file and `--force`; the file is untouched | none on Windows | as Then |
+| P6 | occupied | `apply` | error names the file and `--force`; the file is untouched | none | as Then |
 | P7 | occupied at the second of two links | `apply` | no link of the tool is made; every blocked link is named | `apply_creates_no_link_when_a_later_destination_is_occupied`, `apply_names_every_blocked_link` | as Then |
 | P8 | occupied | `apply --force` | the file moves to `<dst>.bak`; the link is made | `ensure_force_backs_up_when_no_backup_exists` | as Then |
 | P9 | occupied by a directory | `apply --force` | the directory moves to `<dst>.bak` with its contents | none | as Then |
 | P10 | occupied, and `<dst>.bak` exists | `apply --force` | error names the `.bak`; both files untouched | `ensure_force_keeps_an_existing_backup` | as Then |
-| P11 | a link points somewhere else | `apply` | the link is re-pointed | none on Windows | as Then (*read*) |
+| P11 | a link points somewhere else | `apply` | the link is re-pointed | `ensure_replaces_wrong_dir_symlink` (windows, a directory link) | as Then (*read*) |
 | P12 | source gone | `apply` | error names the missing source; exit 1 | none | as Then |
 | P13 | a file sits where a parent folder of a destination is needed | `apply`, and `--dry-run apply` | error names that file; the dry run reports the same | `apply_creates_no_link_when_a_later_parent_cannot_be_created`, `dry_run_apply_reports_a_parent_that_cannot_be_created` | as Then |
 | P14 | enabled | `--dry-run apply` | prints what would be linked; nothing changes | `dry_run_does_not_touch_filesystem` (unix) | as Then |
@@ -111,7 +122,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 |---|---|---|---|---|---|
 | S1 | fresh | `status` | "no tools enabled"; exit 0 | none | as Then |
 | S2 | applied | `status` | every link ok; exit 0 | `init_add_apply_status_remove_flow` (unix) | as Then |
-| S3 | enabled, or occupied | `status` | each link missing / in conflict; exit 1 | none on Windows | as Then |
+| S3 | enabled, or occupied | `status` | each link missing / in conflict; exit 1 | none | as Then |
 | S4 | source gone | `status`, `diff` | the link is reported as broken | none | **D5** both report it ok and in sync, exit 0; only `apply` says the source is missing |
 | S5 | unsupported tool enabled | `status` | shown as not for this OS; not counted as a fault | none | **D7** its link is reported missing, exit 1 |
 | S6 | enabled tool no longer in the registry | `status`, `diff` | named as missing from the registry; exit 1 | `diff_reports_each_layer` (unix, diff only) | as Then |
@@ -129,6 +140,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | C2 | tool without a doctor script | `doctor foo` | says the tool has no doctor script | none | **D13** prints nothing, exit 0 |
 | C3 | unknown tool | `doctor nosuch` | "not in registry"; exit 1 | none | as Then |
 | C4 | a doctor script fails | `doctor foo` | says so; exit 2 | none | as Then (*read*) |
+| C5 | applied | `doctor --no-generic foo` | only the doctor script of `foo` runs; the generic checks are skipped | none | as Then (*read*) |
 
 ## Command line
 
@@ -139,6 +151,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | X3 | any | `doctor --all foo` | error: the two cannot be combined | none | as Then |
 | X4 | config points at root A | `--dotfiles B <command>` | root B is used for this run only | none | as Then |
 | X5 | any | the run is interrupted (Ctrl+C) during `apply` | links made so far stay; a rerun finishes the rest | none | as Then (*read*: each link is one step and `apply` is safe to repeat) |
+| X6 | any | `--verbose <command>` | more detail about what the command does is printed | none | **D14** (*read*) nothing more is printed: the program writes no log line at any level |
+| X7 | any | `--icons plain <command>`, `--icons nerd <command>` | the marks in the output are ASCII / Nerd Font glyphs, whatever `NERD_FONT` says | `icon_resolution` | as Then (*read*) |
 
 ## Rows that differ from what the user expects
 
@@ -157,3 +171,4 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | D7 | A9, S5 | a tool not for this OS can be enabled, and `status` then fails for good |
 | D4 | I3, S8 | the error tells the user to run `init` when `init` is what failed or cannot help |
 | D13 | F3, C2 | `diff nosuch` and `doctor <tool without script>` print nothing and exit 0 |
+| D14 | X6 | `--verbose` prints nothing more than a run without it (*read*) |
