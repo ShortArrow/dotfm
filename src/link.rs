@@ -86,8 +86,15 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) 
                 }
                 .into());
             }
+            let backup = backup_path(dst);
+            if fs::symlink_metadata(&backup).is_ok() {
+                return Err(Error::BackupOccupied {
+                    path: dst.to_path_buf(),
+                    backup,
+                }
+                .into());
+            }
             if !dry_run {
-                let backup = backup_path(dst);
                 fs::rename(dst, &backup).with_context(|| {
                     format!("backing up {} to {}", dst.display(), backup.display())
                 })?;
@@ -200,6 +207,71 @@ fn create_symlink(src: &Path, dst: &Path) -> Result<()> {
                 .context(format!("creating symlink {} -> {}", dst.display(), src.display()))
         }
     })
+}
+
+#[cfg(test)]
+mod backup_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn ensure_force_keeps_an_existing_backup() {
+        // Given a destination file and a backup left by an earlier --force run
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::write(&src, "managed").unwrap();
+        let dst = dir.path().join("dst");
+        std::fs::write(&dst, "second").unwrap();
+        let backup = dir.path().join("dst.bak");
+        std::fs::write(&backup, "first").unwrap();
+
+        // When --force runs again
+        let result = ensure(&src, &dst, true, false, false);
+
+        // Then the earlier backup still holds what it held
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "first");
+        // and the destination was left alone, with the reason reported
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("dst.bak"), "{err}");
+        assert!(err.contains("move or delete"), "{err}");
+        assert_eq!(std::fs::read_to_string(&dst).unwrap(), "second");
+    }
+
+    #[test]
+    fn ensure_force_dry_run_reports_an_existing_backup() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::write(&src, "managed").unwrap();
+        let dst = dir.path().join("dst");
+        std::fs::write(&dst, "second").unwrap();
+        std::fs::write(dir.path().join("dst.bak"), "first").unwrap();
+
+        assert!(ensure(&src, &dst, true, true, false).is_err());
+    }
+
+    #[test]
+    fn ensure_force_backs_up_when_no_backup_exists() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::write(&src, "managed").unwrap();
+        let dst = dir.path().join("dst");
+        std::fs::write(&dst, "original").unwrap();
+
+        let Ok(change) = ensure(&src, &dst, true, false, false) else {
+            // Creating the link needs Developer Mode or elevation on Windows;
+            // the backup itself is what this test is about.
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join("dst.bak")).unwrap(),
+                "original"
+            );
+            return;
+        };
+        assert_eq!(change, Change::BackedUpAndReplaced);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("dst.bak")).unwrap(),
+            "original"
+        );
+    }
 }
 
 #[cfg(all(test, windows))]
