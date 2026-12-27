@@ -210,21 +210,27 @@ fn create_symlink(src: &Path, dst: &Path) -> Result<()> {
     } else {
         std::os::windows::fs::symlink_file(src, dst)
     };
-    result.map_err(|e| {
-        let raw = e.raw_os_error();
-        // ERROR_PRIVILEGE_NOT_HELD = 1314
-        if raw == Some(1314) {
-            anyhow::anyhow!(
-                "creating symlink {} -> {}: Windows requires Developer Mode or an elevated (Admin) shell to create symlinks. \
-                 Enable Developer Mode in Settings, or run dotfm from an elevated PowerShell.",
-                dst.display(),
-                src.display()
-            )
-        } else {
-            anyhow::Error::from(e)
-                .context(format!("creating symlink {} -> {}", dst.display(), src.display()))
-        }
-    })
+    result.map_err(|e| symlink_refused(e, src, dst))
+}
+
+/// The error for a link Windows would not make. A missing privilege
+/// (ERROR_PRIVILEGE_NOT_HELD, 1314) is answered with what to turn on.
+#[cfg(windows)]
+fn symlink_refused(e: std::io::Error, src: &Path, dst: &Path) -> anyhow::Error {
+    if e.raw_os_error() == Some(1314) {
+        anyhow::anyhow!(
+            "creating symlink {} -> {}: Windows requires Developer Mode or an elevated (Admin) shell to create symlinks. \
+             Enable Developer Mode in Settings, or run dotfm from an elevated PowerShell.",
+            dst.display(),
+            src.display()
+        )
+    } else {
+        anyhow::Error::from(e).context(format!(
+            "creating symlink {} -> {}",
+            dst.display(),
+            src.display()
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -312,6 +318,22 @@ mod backup_tests {
 mod windows_tests {
     use super::*;
     use tempfile::tempdir;
+
+    /// The refusal is fed in as the system's error code; no link is attempted.
+    #[test]
+    fn given_windows_refuses_the_privilege_when_a_link_is_made_then_the_error_names_what_to_turn_on()
+     {
+        let refusal = std::io::Error::from_raw_os_error(1314);
+
+        let message = symlink_refused(refusal, Path::new("src"), Path::new("dst")).to_string();
+
+        assert!(message.contains("creating symlink dst -> src"), "{message}");
+        assert!(
+            message.contains("Enable Developer Mode in Settings"),
+            "{message}"
+        );
+        assert!(message.contains("elevated PowerShell"), "{message}");
+    }
 
     #[test]
     fn ensure_replaces_wrong_dir_symlink() {

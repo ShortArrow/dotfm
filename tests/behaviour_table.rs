@@ -1,6 +1,13 @@
-//! Ties `docs/BEHAVIOUR.md` to the code: the tests it names exist, every
-//! subcommand and flag has a row, and its list of differing rows matches the
-//! rows. It cannot tell whether a row's Then is what its pinned test asserts.
+//! Ties `docs/BEHAVIOUR.md` to the code: the tests it names exist and run the
+//! command of their row, every subcommand and flag has a row, every row is
+//! held or shown by a test, and its list of differing rows matches the rows.
+//!
+//! It cannot tell whether the assertions of a test are the row's Then.
+//!
+//! "A subcommand without a row" is tried here with a made-up name. It cannot
+//! be tried by adding a real subcommand alone: `commands::dispatch` matches
+//! on every subcommand, so the build stops until the new one is handled, and
+//! only then does this check fail.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -9,13 +16,23 @@ use clap::CommandFactory;
 
 /// What the program defines, as the table has to cover it.
 struct Program {
-    /// Names of `#[test]` functions in `src/` and `tests/`.
-    tests: BTreeSet<String>,
+    /// `#[test]` functions in `src/` and `tests/` by name. Those in `tests/`
+    /// run the program as a user does and carry their source text.
+    tests: BTreeMap<String, Option<String>>,
     subcommands: Vec<String>,
     /// Long flags accepted with every subcommand, with their dashes.
     global_flags: Vec<String>,
     /// (subcommand, long flag) for flags of one subcommand.
     subcommand_flags: Vec<(String, String)>,
+}
+
+impl Program {
+    /// Whether `word` is a subcommand or a flag of the program.
+    fn defines(&self, word: &str) -> bool {
+        self.subcommands.iter().any(|s| s == word)
+            || self.global_flags.iter().any(|f| f == word)
+            || self.subcommand_flags.iter().any(|(_, f)| f == word)
+    }
 }
 
 struct Row {
@@ -24,6 +41,8 @@ struct Row {
     pinned: String,
     today: String,
 }
+
+const DIFFERS: &str = "none (differs today)";
 
 /// Every way the table and the program disagree; empty when they agree.
 fn check(table: &str, program: &Program) -> Vec<String> {
@@ -35,18 +54,45 @@ fn check(table: &str, program: &Program) -> Vec<String> {
         if !seen.insert(row.id.as_str()) {
             faults.push(format!("row id {} is used twice", row.id));
         }
-        match pinned_tests(&row.pinned) {
-            Ok(names) => {
-                for name in names {
-                    if !program.tests.contains(&name) {
-                        faults.push(format!(
-                            "row {} is pinned by `{name}`, which is not a test",
-                            row.id
-                        ));
-                    }
+        let differs = !differing_ids(&row.today).is_empty();
+        let names = if differs {
+            if row.pinned != DIFFERS {
+                faults.push(format!(
+                    "row {} differs, so its Pinned must be `{DIFFERS}`",
+                    row.id
+                ));
+            }
+            let shown = shown_by(&row.today);
+            if shown.is_empty() {
+                faults.push(format!(
+                    "row {} differs but no test shows what happens today",
+                    row.id
+                ));
+            }
+            shown
+        } else {
+            match pinned_tests(&row.pinned) {
+                Ok(names) => names,
+                Err(why) => {
+                    faults.push(format!("row {}: Pinned cell {why}", row.id));
+                    continue;
                 }
             }
-            Err(why) => faults.push(format!("row {}: Pinned cell {why}", row.id)),
+        };
+        for name in names {
+            match program.tests.get(&name) {
+                None => faults.push(format!(
+                    "row {} names `{name}`, which is not a test",
+                    row.id
+                )),
+                Some(Some(source)) if !runs_the_when(source, &row.when, program) => {
+                    faults.push(format!(
+                        "row {}: `{name}` does not run the command of the row's When",
+                        row.id
+                    ))
+                }
+                Some(_) => {}
+            }
         }
     }
 
@@ -170,12 +216,9 @@ fn is_id(cell: &str) -> bool {
         && chars.all(|c| c.is_ascii_digit())
 }
 
-/// The test names in a Pinned cell. The cell is `none`, or a comma-separated
+/// The test names in the Pinned cell of a row that holds: a comma-separated
 /// list of backticked test names, each with an optional note in parentheses.
 fn pinned_tests(cell: &str) -> Result<Vec<String>, String> {
-    if cell == "none" {
-        return Ok(Vec::new());
-    }
     let mut without_notes = String::new();
     let mut depth = 0;
     for c in cell.chars() {
@@ -197,19 +240,49 @@ fn pinned_tests(cell: &str) -> Result<Vec<String>, String> {
                 .strip_prefix('`')
                 .and_then(|s| s.strip_suffix('`'));
             match name {
-                Some(n)
-                    if !n.is_empty()
-                        && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') =>
-                {
-                    Ok(n.to_string())
-                }
+                Some(n) if is_test_name(n) => Ok(n.to_string()),
                 _ => Err(format!(
-                    "must be `none` or backticked test names, found: {}",
+                    "must be backticked test names, found: {}",
                     item.trim()
                 )),
             }
         })
         .collect()
+}
+
+fn is_test_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// The tests a differing row's Today cell names after the word "shown".
+fn shown_by(today: &str) -> Vec<String> {
+    let Some((_, after)) = today.rsplit_once("; shown ") else {
+        return Vec::new();
+    };
+    code_spans(after)
+        .into_iter()
+        .filter(|s| is_test_name(s))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Whether a test's source holds, as string literals, the subcommand and
+/// flags of at least one command in the When cell. A When with no word the
+/// program defines (`--help`, a mistyped subcommand) asks nothing.
+fn runs_the_when(source: &str, when: &str, program: &Program) -> bool {
+    let commands: Vec<Vec<&str>> = code_spans(when)
+        .into_iter()
+        .map(|span| {
+            span.split_whitespace()
+                .filter(|w| program.defines(w))
+                .collect()
+        })
+        .filter(|words: &Vec<&str>| !words.is_empty())
+        .collect();
+    commands.is_empty()
+        || commands
+            .iter()
+            .any(|words| words.iter().all(|w| source.contains(&format!("\"{w}\""))))
 }
 
 fn code_spans(cell: &str) -> Vec<&str> {
@@ -239,7 +312,7 @@ fn the_program() -> Program {
     let cli = dotfm::cli::Cli::command();
     let long = |arg: &clap::Arg| arg.get_long().map(|l| format!("--{l}"));
     let mut program = Program {
-        tests: BTreeSet::new(),
+        tests: BTreeMap::new(),
         subcommands: Vec::new(),
         global_flags: cli.get_arguments().filter_map(long).collect(),
         subcommand_flags: Vec::new(),
@@ -257,28 +330,46 @@ fn the_program() -> Program {
         }
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    collect_tests(&root.join("src"), &mut program.tests);
-    collect_tests(&root.join("tests"), &mut program.tests);
+    collect_tests(&root.join("src"), false, &mut program.tests);
+    collect_tests(&root.join("tests"), true, &mut program.tests);
     program
 }
 
-fn collect_tests(dir: &Path, into: &mut BTreeSet<String>) {
+/// Every `#[test]` function under `dir`; with `keep_source`, its text from
+/// the `fn` line to the closing brace at the same indentation.
+fn collect_tests(dir: &Path, keep_source: bool, into: &mut BTreeMap<String, Option<String>>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            collect_tests(&path, into);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            let source = std::fs::read_to_string(&path).unwrap();
-            let mut after_attribute = false;
-            for line in source.lines().map(str::trim) {
-                if line == "#[test]" {
-                    after_attribute = true;
-                } else if after_attribute && !line.starts_with("#[") {
-                    if let Some(name) = line.strip_prefix("fn ").and_then(|l| l.split('(').next()) {
-                        into.insert(name.to_string());
-                    }
-                    after_attribute = false;
-                }
+            collect_tests(&path, keep_source, into);
+            continue;
+        }
+        if path.extension().is_none_or(|e| e != "rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        let mut after_attribute = false;
+        for (at, line) in lines.iter().enumerate() {
+            let trimmed = line.trim();
+            if trimmed == "#[test]" {
+                after_attribute = true;
+            } else if after_attribute && !trimmed.starts_with("#[") && !trimmed.starts_with("//") {
+                after_attribute = false;
+                let Some(name) = trimmed
+                    .strip_prefix("fn ")
+                    .and_then(|l| l.split('(').next())
+                else {
+                    continue;
+                };
+                let indent = &line[..line.len() - line.trim_start().len()];
+                let end = format!("{indent}}}");
+                let body: Vec<&str> = lines[at..]
+                    .iter()
+                    .take_while(|l| **l != end)
+                    .copied()
+                    .collect();
+                into.insert(name.to_string(), keep_source.then(|| body.join("\n")));
             }
         }
     }
@@ -312,6 +403,9 @@ fn given_the_table_and_the_program_when_checked_then_they_agree() {
             .subcommand_flags
             .contains(&("apply".to_string(), "--force".to_string()))
     );
+    assert!(program.tests["given_the_table_and_the_program_when_checked_then_they_agree"]
+        .as_ref()
+        .is_some_and(|source| source.contains("fn given_the_table") && source.contains("agree")));
 
     let faults = check(&the_table(), &program);
 
@@ -331,20 +425,46 @@ fn given_a_row_pinned_by_a_name_no_test_has_when_checked_then_the_row_is_reporte
 
     assert_fault(
         &check(&table, &the_program()),
-        "row I7 is pinned by `given_no_config_when_dry_run_init_then_renamed`",
+        "row I7 names `given_no_config_when_dry_run_init_then_renamed`, which is not a test",
     );
 }
 
 #[test]
-fn given_a_pinned_cell_that_is_neither_none_nor_test_names_when_checked_then_the_row_is_reported() {
+fn given_a_row_that_holds_and_names_no_test_when_checked_then_the_row_is_reported() {
     let table = table_with(
         "| `help_lists_subcommands`, `version_is_printed` |",
-        "| covered elsewhere |",
+        "| none (seen once) |",
     );
 
     assert_fault(
         &check(&table, &the_program()),
-        "row X2: Pinned cell must be `none` or backticked test names",
+        "row X2: Pinned cell must be backticked test names",
+    );
+}
+
+#[test]
+fn given_a_differing_row_without_a_test_that_shows_it_when_checked_then_the_row_is_reported() {
+    let table = table_with(
+        "; shown by `given_enabled_is_a_string_when_status_then_today_it_says_no_tools_are_enabled`",
+        "",
+    );
+
+    assert_fault(
+        &check(&table, &the_program()),
+        "row S7 differs but no test shows what happens today",
+    );
+}
+
+#[test]
+fn given_a_row_whose_test_runs_another_command_when_checked_then_the_row_is_reported() {
+    let table = table_with(
+        "| registry missing or damaged | `remove foo` |",
+        "| registry missing or damaged | `diff --content` |",
+    );
+
+    assert_fault(
+        &check(&table, &the_program()),
+        "row R8: `given_no_registry_when_remove_then_error_and_the_config_is_kept` does not run",
     );
 }
 

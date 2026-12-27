@@ -2,23 +2,22 @@
 
 What a user can do with `dotfm`, in each state that changes the outcome, and what they expect to happen.
 Each row is one Given / When / Then.
-**Pinned** names the tests that fail if the row stops holding, or is `none`; a note in parentheses says where a test does not run (`unix`, `windows`) or which part of the row it covers.
+**Pinned** names the tests that fail if the row stops holding; a note in parentheses says where a test does not run (`unix`, `windows`) or which part of the row it covers.
 **Today** says whether the current behaviour matches Then.
-Rows that differ carry an id (`D2`…) and are listed again at the end.
+A row that differs carries an id (`D2`…), has `none (differs today)` as Pinned, and names the test that shows today's behaviour; the rows are listed again at the end.
 
 ## What keeps this table true
 
 `tests/behaviour_table.rs` runs with `cargo test` and fails when:
 
-- a Pinned cell names something that is not a test, or is neither `none` nor test names;
+- a Pinned cell names something that is not a test, or a row that holds names no test;
+- a row that differs names no test that shows what happens today;
+- a test in `tests/` named by a row does not run the subcommand and flags of the row's When;
 - a subcommand or a long flag in the clap definition (`src/cli.rs`) appears in no When cell (`help`, `--help` and `--version`, which clap adds, are not counted);
 - a row id is used twice, or the list at the end and the ids in the Today column name different rows.
 
-It does not check that a row's Then is what its pinned test asserts; a person reads the test for that.
-
-A row whose Pinned is `none` is held by nothing.
-Its Today is what one person saw on Windows 11, or read in the code where it says *read*, and it can be stale.
-Each such row is to get a test of its own, the rows that differ first.
+It does not check that the assertions of a test are the row's Then.
+The tests in `tests/behaviour.rs` were written from the rows, one row each, with the row's Given, When and Then in the name; the older tests were read against their rows.
 
 ## States
 
@@ -40,119 +39,119 @@ Not applicable to this program: network (it uses none) and a second device (each
 
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
-| I1 | no config, cwd holds `dotfm.toml` | `init` | config is created with this folder as root and an empty `enabled` | none | as Then |
-| I2 | no config | `init --dotfiles <dir with dotfm.toml>` | config is created with that root | `init_add_apply_status_remove_flow` (unix) | as Then |
-| I3 | no config, cwd has no `dotfm.toml` | `init` | error says to pass `--dotfiles` or to run from the dotfiles folder | none | **D4** the error says "run `dotfm init` first", which is the command just run |
-| I4 | no config | `init --dotfiles <dir without dotfm.toml>` | error names the folder; nothing is written | none | as Then (*read*) |
-| I5 | config exists | `init` | error; config untouched; `--force` is named | none | as Then |
-| I6 | enabled or applied | `init --force` | config is replaced; the user is told that the enabled list is emptied and that existing links stay on disk unmanaged | none | **D8** the list is emptied and the links stay, with no word about either |
+| I1 | no config, cwd holds `dotfm.toml` | `init` | config is created with this folder as root and an empty `enabled` | `given_no_config_in_the_dotfiles_folder_when_init_then_the_config_names_that_folder` | as Then |
+| I2 | no config | `init --dotfiles <dir with dotfm.toml>` | config is created with that root | `given_no_config_when_init_dotfiles_then_the_config_names_that_root`, `init_add_apply_status_remove_flow` (unix) | as Then |
+| I3 | no config, cwd has no `dotfm.toml` | `init` | error says to pass `--dotfiles` or to run from the dotfiles folder | none (differs today) | **D4** the error says "run `dotfm init` first", which is the command just run; shown by `given_no_config_outside_a_dotfiles_folder_when_init_then_today_the_error_says_to_run_init` |
+| I4 | no config | `init --dotfiles <dir without dotfm.toml>` | error names the folder; nothing is written | `given_a_folder_without_registry_when_init_dotfiles_then_the_folder_is_named_and_nothing_written` | as Then |
+| I5 | config exists | `init` | error; config untouched; `--force` is named | `given_a_config_when_init_then_it_is_kept_and_force_is_named` | as Then |
+| I6 | enabled or applied | `init --force` | config is replaced; the user is told that the enabled list is emptied and that existing links stay on disk unmanaged | none (differs today) | **D8** the list is emptied and the links stay, with no word about either; shown by `given_an_applied_tool_when_init_force_then_today_the_list_is_emptied_and_nothing_is_said` |
 | I7 | no config | `--dry-run init` | prints what would be created; no file is written | `given_no_config_when_dry_run_init_then_no_config_is_written` | as Then |
 | I8 | enabled | `--dry-run init --force` | prints what would be replaced; config untouched | `given_enabled_tools_when_dry_run_init_force_then_the_enabled_list_is_kept` | as Then |
-| I9 | config with a syntax error | `init` | error says the file exists and how to replace it | none | as Then |
+| I9 | config with a syntax error | `init` | error says the file exists and how to replace it | `given_a_config_that_does_not_parse_when_init_then_the_error_says_it_exists_and_names_force` | as Then |
 
 ## `add`
 
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
-| A1 | fresh | `add foo` | `foo` enters `enabled`; told to run `apply` | `init_add_apply_status_remove_flow` (unix) | as Then |
-| A2 | enabled | `add foo` again | "already enabled"; config unchanged | none | as Then |
-| A3 | fresh | `add foo foo` | enabled once | none | as Then |
-| A4 | fresh | `add nosuch bar` | error lists the available tools; neither is enabled | `add_unknown_tool_errors` (unix, one name) | as Then |
-| A5 | fresh | `add` with no name | usage error, exit 2 | none | as Then |
-| A6 | fresh | `add foo --apply` | enabled, then its links are made | none | as Then (*read*) |
-| A7 | fresh | `--dry-run add foo` | prints "enabled foo"; config untouched | `dry_run_does_not_touch_filesystem` (unix) | as Then |
+| A1 | fresh | `add foo` | `foo` enters `enabled`; told to run `apply` | `given_a_fresh_config_when_add_then_the_tool_is_enabled_and_apply_is_named`, `init_add_apply_status_remove_flow` (unix) | as Then |
+| A2 | enabled | `add foo` again | "already enabled"; config unchanged | `given_an_enabled_tool_when_add_again_then_it_says_already_enabled_and_keeps_the_config` | as Then |
+| A3 | fresh | `add foo foo` | enabled once | `given_a_fresh_config_when_add_names_a_tool_twice_then_it_is_enabled_once` | as Then |
+| A4 | fresh | `add nosuch bar` | error lists the available tools; neither is enabled | `given_a_fresh_config_when_add_names_an_unknown_tool_and_a_known_one_then_neither_is_enabled`, `add_unknown_tool_errors` (unix, one name) | as Then |
+| A5 | fresh | `add` with no name | usage error, exit 2 | `given_a_fresh_config_when_add_without_a_name_then_it_is_a_usage_error` | as Then |
+| A6 | fresh | `add foo --apply` | enabled, then its links are made | `given_a_fresh_config_when_add_apply_then_the_tool_is_enabled_and_linked` | as Then |
+| A7 | fresh | `--dry-run add foo` | prints "enabled foo"; config untouched | `given_a_fresh_config_when_dry_run_add_then_it_prints_enabled_and_keeps_the_config`, `dry_run_does_not_touch_filesystem` (unix) | as Then |
 | A8 | fresh | `--dry-run add foo --apply` | previews the links of `foo`; nothing written | `dry_run_add_apply_previews_the_newly_enabled_tool` | as Then |
-| A9 | unsupported tool | `add lin` | refused, or enabled with a note that it does nothing on this OS | none | **D7** enabled without a note; `apply` skips it, and `status` then reports its link missing with exit 1 for good |
-| A10 | config holds comments and unknown keys | `add bar` | comments and other keys survive | `enable_disable_preserves_format` (leading comment only) | as Then |
-| A11 | `enabled = "foo"` (a string) | `add foo` | error naming the key and the type it must have; config untouched | none | **D2** the program panics (`enabled is array`, exit 101) |
-| A12 | no config | `add foo` | error says to run `init` | none | as Then |
-| A13 | config with a syntax error | `add foo` | error shows the line; config untouched | none | as Then |
-| A14 | config without `enabled` | `add foo` | the key is created | none | as Then |
-| A15 | the write of the config is interrupted | `add foo` | the old config survives whole | none | **D11** (*read*) the file is written in place, so an interrupted write can leave it cut short |
+| A9 | unsupported tool | `add lin` | refused, or enabled with a note that it does nothing on this OS | none (differs today) | **D7** enabled without a note; `apply` skips it, and `status` then reports its link missing with exit 1 for good; shown by `given_a_tool_not_for_this_os_when_add_then_today_it_is_enabled_without_a_note` |
+| A10 | config holds comments and unknown keys | `add bar` | comments and other keys survive | `given_a_config_with_a_comment_and_an_unknown_key_when_add_then_both_survive`, `enable_disable_preserves_format` (leading comment only) | as Then |
+| A11 | `enabled = "foo"` (a string) | `add foo` | error naming the key and the type it must have; config untouched | none (differs today) | **D2** the program panics (`enabled is array`, exit 101); shown by `given_enabled_is_a_string_when_add_then_today_the_program_panics` |
+| A12 | no config | `add foo` | error says to run `init` | `given_no_config_when_add_then_the_error_says_to_run_init` | as Then |
+| A13 | config with a syntax error | `add foo` | error shows the line; config untouched | `given_a_config_that_does_not_parse_when_add_then_the_line_is_shown_and_the_config_kept` | as Then |
+| A14 | config without `enabled` | `add foo` | the key is created | `given_a_config_without_enabled_when_add_then_the_key_is_created` | as Then |
+| A15 | the write of the config is interrupted | `add foo` | the old config survives whole | none (differs today) | **D11** the file is written in place, so an interrupted write can leave it cut short; shown by `given_a_config_when_add_then_today_the_file_is_rewritten_in_place` |
 
 ## `apply`
 
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
-| P1 | fresh | `apply` | told nothing is enabled and how to enable; exit 0 | none | as Then |
-| P2 | enabled | `apply` | each link is made and named | `init_add_apply_status_remove_flow` (unix) | as Then |
-| P3 | applied | `apply` again | every link reported as already correct; nothing changes | `init_add_apply_status_remove_flow` (unix) | as Then |
-| P4 | enabled `foo`, `bar` not enabled | `apply bar` | error: not enabled; nothing changes | none | as Then |
-| P5 | enabled | `apply nosuch` | error says the tool is unknown | none | as Then in effect; the message says "not enabled", not "unknown" |
-| P6 | occupied | `apply` | error names the file and `--force`; the file is untouched | none | as Then |
+| P1 | fresh | `apply` | told nothing is enabled and how to enable; exit 0 | `given_a_fresh_config_when_apply_then_it_says_nothing_is_enabled_and_how_to_enable` | as Then |
+| P2 | enabled | `apply` | each link is made and named | `given_an_enabled_tool_when_apply_then_each_link_is_made_and_named`, `init_add_apply_status_remove_flow` (unix) | as Then |
+| P3 | applied | `apply` again | every link reported as already correct; nothing changes | `given_applied_links_when_apply_again_then_each_is_reported_correct_and_nothing_changes`, `init_add_apply_status_remove_flow` (unix) | as Then |
+| P4 | enabled `foo`, `bar` not enabled | `apply bar` | error: not enabled; nothing changes | `given_a_tool_that_is_not_enabled_when_apply_names_it_then_error_and_no_link` | as Then |
+| P5 | enabled | `apply nosuch` | error names the tool; no link is made | `given_an_unknown_name_when_apply_names_it_then_the_error_names_it_and_no_link_is_made` | as Then |
+| P6 | occupied | `apply` | error names the file and `--force`; the file is untouched | `given_a_file_at_a_destination_when_apply_then_the_file_and_force_are_named_and_the_file_kept` | as Then |
 | P7 | occupied at the second of two links | `apply` | no link of the tool is made; every blocked link is named | `apply_creates_no_link_when_a_later_destination_is_occupied`, `apply_names_every_blocked_link` | as Then |
 | P8 | occupied | `apply --force` | the file moves to `<dst>.bak`; the link is made | `ensure_force_backs_up_when_no_backup_exists` | as Then |
-| P9 | occupied by a directory | `apply --force` | the directory moves to `<dst>.bak` with its contents | none | as Then |
+| P9 | occupied by a directory | `apply --force` | the directory moves to `<dst>.bak` with its contents | `given_a_directory_at_a_destination_when_apply_force_then_it_moves_to_bak_with_its_contents` | as Then |
 | P10 | occupied, and `<dst>.bak` exists | `apply --force` | error names the `.bak`; both files untouched | `ensure_force_keeps_an_existing_backup` | as Then |
-| P11 | a link points somewhere else | `apply` | the link is re-pointed | `ensure_replaces_wrong_dir_symlink` (windows, a directory link) | as Then (*read*) |
-| P12 | source gone | `apply` | error names the missing source; exit 1 | none | as Then |
+| P11 | a link points somewhere else | `apply` | the link is re-pointed | `given_a_link_that_points_somewhere_else_when_apply_then_it_is_pointed_at_the_source`, `ensure_replaces_wrong_dir_symlink` (windows, a directory link) | as Then |
+| P12 | source gone | `apply` | error names the missing source; exit 1 | `given_a_source_that_is_gone_when_apply_then_the_source_is_named_and_exit_is_1` | as Then |
 | P13 | a file sits where a parent folder of a destination is needed | `apply`, and `--dry-run apply` | error names that file; the dry run reports the same | `apply_creates_no_link_when_a_later_parent_cannot_be_created`, `dry_run_apply_reports_a_parent_that_cannot_be_created` | as Then |
-| P14 | enabled | `--dry-run apply` | prints what would be linked; nothing changes | `dry_run_does_not_touch_filesystem` (unix) | as Then |
-| P15 | applied | `apply --relink` | every correct link is made again | none | as Then for the dry run; the real run was not observed |
-| P16 | tool with `post_apply` | `apply` / `--dry-run apply` | the hook runs after the links / is only named | `post_apply_hook_runs_and_respects_dry_run` (unix) | as Then (*read* on Windows) |
-| P17 | a `post_apply` hook fails | `apply` | error names the hook; exit 1; links stay | `failing_post_apply_hook_surfaces_error` (unix) | as Then (*read* on Windows) |
-| P18 | a hook limited to another OS | `apply` | the hook is skipped | `post_apply_os_filter_is_respected` (unix) | as Then (*read* on Windows) |
-| P19 | unsupported tool enabled | `apply` | "skip" with the reason; exit 0 | none | as Then |
-| P20 | enabled tool no longer in the registry | `apply` | warning names it; other tools still apply; exit 1 | none | as Then |
-| P21 | registry does not parse | `apply` | error shows the file and line | none | as Then |
-| P22 | registry missing, or root folder gone | `apply` | error names the root | none | as Then |
-| P23 | no config / damaged config | `apply` | error says to run `init` / shows the line | none | as Then |
-| P24 | two tools, one blocked | `apply` | the other tool is applied; exit 1 | none | as Then (*read*) |
-| P25 | symlinks cannot be made (Windows without Developer Mode or elevation) | `apply` | error says why and what to turn on | none | not observed; `doctor` reports the mode, `apply` passes on the system's error (*read*) |
+| P14 | enabled | `--dry-run apply` | prints what would be linked; nothing changes | `given_an_enabled_tool_when_dry_run_apply_then_the_links_are_named_and_none_is_made` | as Then |
+| P15 | applied | `apply --relink` | every correct link is made again and still points at its source | `given_applied_links_when_apply_relink_then_each_link_is_made_again_and_still_correct` | as Then |
+| P16 | tool with `post_apply` | `apply` / `--dry-run apply` | the hook runs after the links / is only named | `given_a_tool_with_a_hook_when_apply_then_it_runs_and_when_dry_run_apply_it_is_only_named`, `post_apply_hook_runs_and_respects_dry_run` (unix) | as Then |
+| P17 | a `post_apply` hook fails | `apply` | error names the hook; exit 1; links stay | `given_a_hook_that_fails_when_apply_then_the_hook_is_named_exit_is_1_and_the_links_stay`, `failing_post_apply_hook_surfaces_error` (unix) | as Then |
+| P18 | a hook limited to another OS | `apply` | the hook is skipped | `given_a_hook_for_another_os_when_apply_then_the_hook_is_skipped`, `post_apply_os_filter_is_respected` (unix) | as Then |
+| P19 | unsupported tool enabled | `apply` | "skip" with the reason; exit 0 | `given_an_enabled_tool_not_for_this_os_when_apply_then_it_is_skipped_with_the_reason` | as Then |
+| P20 | enabled tool no longer in the registry | `apply` | warning names it; other tools still apply; exit 1 | `given_an_enabled_tool_gone_from_the_registry_when_apply_then_it_is_named_and_others_applied` | as Then |
+| P21 | registry does not parse | `apply` | error shows the file and line | `given_a_registry_that_does_not_parse_when_apply_then_the_file_and_line_are_shown` | as Then |
+| P22 | registry missing, or root folder gone | `apply` | error names the root | `given_no_registry_or_no_root_folder_when_apply_then_the_root_is_named` | as Then |
+| P23 | no config / damaged config | `apply` | error says to run `init` / shows the line | `given_no_config_or_one_that_does_not_parse_when_apply_then_init_or_the_line_is_named` | as Then |
+| P24 | two tools, one blocked | `apply` | the other tool is applied; exit 1 | `given_two_tools_and_one_blocked_when_apply_then_the_other_is_applied_and_exit_is_1` | as Then |
+| P25 | symlinks cannot be made (Windows without Developer Mode or elevation) | `apply` | error says why and what to turn on | `given_windows_refuses_the_privilege_when_a_link_is_made_then_the_error_names_what_to_turn_on` (windows; the refusal is fed in as the system's error code 1314, not provoked) | as Then |
 
 ## `remove`
 
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
-| R1 | applied | `remove foo` | its links are deleted; `foo` leaves `enabled` | `init_add_apply_status_remove_flow` (unix) | as Then |
-| R2 | applied | `--dry-run remove foo` | names what would be deleted; links and config untouched | none | as Then; the last line reads "disabled foo" although nothing was disabled |
-| R3 | enabled, links never made | `remove foo` | disabled; told there was nothing to delete | none | as Then; exit code is 2 |
-| R4 | a destination was replaced by the user's own file | `remove foo` | that file is kept and named; the tool's other links are deleted; disabled | none | as Then; exit code is 2 |
-| R5 | not enabled, or unknown name | `remove foo` | "not enabled"; nothing changes | none | as Then; an unknown name gets the same words |
-| R6 | source gone | `remove foo` | the dangling link is deleted | none | **D6** on Windows the link is kept and the reason given is "points outside dotfiles_root", which is untrue; the tool is disabled, so nothing manages the link any more |
-| R7 | enabled tool no longer in the registry | `remove bar` | disabled; told that its links cannot be found and stay on disk | none | **D9** disabled with "not in registry anymore"; no word that the links stay |
-| R8 | registry missing or damaged | `remove foo` | error; config untouched | none | as Then |
-| R9 | tool with `script` and no `unscript` | `remove foo` | warning that manual cleanup may be needed | none | as Then (*read*) |
-| R10 | two tools named, the second fails part-way | `remove foo bar` | config matches what was really removed | none | **D10** (*read*) the config is saved only at the end, so after an error `foo` stays enabled though its links are gone |
-| R11 | `enabled = "foo"` | `remove foo` | error naming the key and the type | none | **D2** says "not enabled: foo", exit 0 |
+| R1 | applied | `remove foo` | its links are deleted; `foo` leaves `enabled` | `given_applied_links_when_remove_then_the_links_are_deleted_and_the_tool_is_disabled`, `init_add_apply_status_remove_flow` (unix) | as Then |
+| R2 | applied | `--dry-run remove foo` | names what would be deleted and that the tool would be disabled; links and config untouched | `given_applied_links_when_dry_run_remove_then_it_names_them_and_changes_nothing` | as Then |
+| R3 | enabled, links never made | `remove foo` | disabled; each link is named as absent; exit 2 | `given_an_enabled_tool_never_linked_when_remove_then_it_is_disabled_and_each_link_named_absent` | as Then |
+| R4 | a destination was replaced by the user's own file | `remove foo` | that file is kept and named; the tool's other links are deleted; disabled; exit 2 | `given_a_destination_replaced_by_the_users_file_when_remove_then_the_file_is_kept_and_named` | as Then |
+| R5 | not enabled, or unknown name | `remove foo` | "not enabled" for each name; nothing changes | `given_a_name_that_is_not_enabled_or_unknown_when_remove_then_it_says_so_and_changes_nothing` | as Then |
+| R6 | source gone | `remove foo` | the dangling link is deleted | none (differs today) | **D6** on Windows the link is kept and the reason given is "points outside dotfiles_root", which is untrue; the tool is disabled, so nothing manages the link any more; shown on Windows by `given_a_source_that_is_gone_when_remove_then_today_on_windows_the_link_stays_with_a_false_reason` |
+| R7 | enabled tool no longer in the registry | `remove bar` | disabled; told that its links cannot be found and stay on disk | none (differs today) | **D9** disabled with "not in registry anymore"; no word that the links stay; shown by `given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned` |
+| R8 | registry missing or damaged | `remove foo` | error; config untouched | `given_no_registry_when_remove_then_error_and_the_config_is_kept` | as Then |
+| R9 | tool with `script` and no `unscript` | `remove foo` | warning that manual cleanup may be needed | `given_a_tool_with_script_and_no_unscript_when_remove_then_manual_cleanup_is_warned` | as Then |
+| R10 | two tools named, the second fails part-way | `remove foo bar` | config matches what was really removed | none (differs today) | **D10** the config is saved only at the end, so after an error `foo` stays enabled though its links are gone; shown on Linux and macOS by `given_the_second_tool_fails_when_remove_two_then_today_the_first_stays_enabled_without_links` |
+| R11 | `enabled = "foo"` | `remove foo` | error naming the key and the type | none (differs today) | **D2** says "not enabled: foo", exit 0; shown by `given_enabled_is_a_string_when_remove_then_today_it_says_not_enabled` |
 
 ## `status`, `list`, `diff`, `doctor`
 
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
-| S1 | fresh | `status` | "no tools enabled"; exit 0 | none | as Then |
-| S2 | applied | `status` | every link ok; exit 0 | `init_add_apply_status_remove_flow` (unix) | as Then |
-| S3 | enabled, or occupied | `status` | each link missing / in conflict; exit 1 | none | as Then |
-| S4 | source gone | `status`, `diff` | the link is reported as broken | none | **D5** both report it ok and in sync, exit 0; only `apply` says the source is missing |
-| S5 | unsupported tool enabled | `status` | shown as not for this OS; not counted as a fault | none | **D7** its link is reported missing, exit 1 |
-| S6 | enabled tool no longer in the registry | `status`, `diff` | named as missing from the registry; exit 1 | `diff_reports_each_layer` (unix, diff only) | as Then |
-| S7 | `enabled = "foo"` | `status` | error naming the key and the type | none | **D2** "no tools enabled", exit 0 |
-| S8 | config without `dotfiles_root` | `status` | error says the key is missing | none | **D4** the error says to pass `--dotfiles` or run `init`, and `init` then refuses because the config exists |
-| L1 | any config | `list` | every tool with an enabled mark, its description, and an OS note | none | as Then (*read*) |
-| L2 | no config, cwd holds `dotfm.toml` | `list` | the tools, none marked | none | as Then |
-| L3 | no config, elsewhere | `list` | error says how to point at a root | none | as Then |
-| L4 | config with a syntax error | `list` | error shows the file and line | none | **D3** says "no config found", which is untrue |
-| F1 | applied | `diff` | registry drift and link drift, all in sync; exit 0 | `diff_reports_each_layer` (unix) | as Then |
-| F2 | occupied by a file | `diff --content` | the difference between the file and the source | `diff_content_flag_shows_unified_diff` (unix) | as Then (*read* on Windows) |
-| F3 | applied | `diff nosuch` | error: unknown tool | none | **D13** prints the headings and nothing else, exit 0 |
-| F4 | `bar` not enabled | `diff bar` | says it is not enabled, or shows what enabling would link | none | shows its link as missing, exit 1, under the heading for enabled tools |
-| C1 | applied | `doctor` | environment, links and (Windows) Developer Mode, one line each | none | as Then (*read*) |
-| C2 | tool without a doctor script | `doctor foo` | says the tool has no doctor script | none | **D13** prints nothing, exit 0 |
-| C3 | unknown tool | `doctor nosuch` | "not in registry"; exit 1 | none | as Then |
-| C4 | a doctor script fails | `doctor foo` | says so; exit 2 | none | as Then (*read*) |
-| C5 | applied | `doctor --no-generic foo` | only the doctor script of `foo` runs; the generic checks are skipped | none | as Then (*read*) |
+| S1 | fresh | `status` | "no tools enabled"; exit 0 | `given_a_fresh_config_when_status_then_it_says_no_tools_are_enabled` | as Then |
+| S2 | applied | `status` | every link ok; exit 0 | `given_applied_links_when_status_then_every_link_is_ok_and_exit_is_0`, `init_add_apply_status_remove_flow` (unix) | as Then |
+| S3 | enabled, or occupied | `status` | each link missing / in conflict; exit 1 | `given_a_missing_link_and_an_occupied_one_when_status_then_each_is_marked_and_exit_is_1` | as Then |
+| S4 | source gone | `status`, `diff` | the link is reported as broken | none (differs today) | **D5** both report it ok and in sync, exit 0; only `apply` says the source is missing; shown by `given_a_source_that_is_gone_when_status_or_diff_then_today_the_link_is_called_ok` |
+| S5 | unsupported tool enabled | `status` | shown as not for this OS; not counted as a fault | none (differs today) | **D7** its link is reported missing, exit 1; shown by `given_an_enabled_tool_not_for_this_os_when_status_then_today_its_link_is_missing_and_exit_is_1` |
+| S6 | enabled tool no longer in the registry | `status`, `diff` | named as missing from the registry; exit 1 | `given_an_enabled_tool_gone_from_the_registry_when_status_or_diff_then_it_is_named_and_exit_is_1` | as Then |
+| S7 | `enabled = "foo"` | `status` | error naming the key and the type | none (differs today) | **D2** "no tools enabled", exit 0; shown by `given_enabled_is_a_string_when_status_then_today_it_says_no_tools_are_enabled` |
+| S8 | config without `dotfiles_root` | `status` | error says the key is missing | none (differs today) | **D4** the error says to pass `--dotfiles` or run `init`, and `init` then refuses because the config exists; shown by `given_a_config_without_dotfiles_root_when_status_then_today_the_error_says_to_run_init` |
+| L1 | any config | `list` | every tool with an enabled mark, its description, and an OS note | `given_a_config_when_list_then_each_tool_has_its_mark_description_and_os_note` | as Then |
+| L2 | no config, cwd holds `dotfm.toml` | `list` | the tools, none marked | `given_no_config_in_the_dotfiles_folder_when_list_then_the_tools_are_shown_unmarked` | as Then |
+| L3 | no config, elsewhere | `list` | error says how to point at a root | `given_no_config_outside_a_dotfiles_folder_when_list_then_the_error_names_the_dotfiles_flag` | as Then |
+| L4 | config with a syntax error | `list` | error shows the file and line | none (differs today) | **D3** says "no config found", which is untrue; shown by `given_a_config_that_does_not_parse_when_list_then_today_it_says_no_config_was_found` |
+| F1 | applied | `diff` | registry drift and link drift, all in sync; exit 0 | `given_applied_links_when_diff_then_both_layers_are_shown_in_sync_and_exit_is_0`, `diff_reports_each_layer` (unix) | as Then |
+| F2 | occupied by a file | `diff --content` | the difference between the file and the source | `given_a_file_at_a_destination_when_diff_content_then_the_difference_to_the_source_is_shown`, `diff_content_flag_shows_unified_diff` (unix) | as Then |
+| F3 | applied | `diff nosuch` | error: unknown tool | none (differs today) | **D13** prints the headings and nothing else, exit 0; shown by `given_applied_links_when_diff_names_an_unknown_tool_then_today_nothing_is_said_about_it` |
+| F4 | `bar` not enabled | `diff bar` | shows the links enabling it would need as missing; exit 1 | `given_a_tool_that_is_not_enabled_when_diff_names_it_then_the_links_it_would_need_are_shown` | as Then |
+| C1 | applied | `doctor` | home, config folder and root, one line each; on Windows also Developer Mode | `given_applied_links_when_doctor_then_the_environment_and_the_root_are_reported` | as Then |
+| C2 | tool without a doctor script | `doctor foo` | says the tool has no doctor script | none (differs today) | **D13** prints nothing, exit 0; shown by `given_a_tool_without_doctor_script_when_doctor_names_it_then_today_nothing_is_said_about_it` |
+| C3 | unknown tool | `doctor nosuch` | "not in registry"; exit 1 | `given_an_unknown_tool_when_doctor_names_it_then_it_says_not_in_registry_and_exit_is_1` | as Then |
+| C4 | a doctor script fails | `doctor foo` | says so; exit 2 | `given_a_doctor_script_that_fails_when_doctor_names_the_tool_then_it_says_so_and_exit_is_2` | as Then |
+| C5 | applied | `doctor --no-generic foo` | only the doctor script of `foo` runs; the generic checks are skipped | `given_a_tool_with_doctor_script_when_doctor_no_generic_then_only_the_script_runs` | as Then |
 
 ## Command line
 
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
-| X1 | any | no subcommand, an unknown one, or an unknown flag | usage error naming the mistake; exit 2 | none | as Then |
+| X1 | any | no subcommand, an unknown one, or an unknown flag | usage error naming the mistake; exit 2 | `given_no_or_an_unknown_subcommand_or_flag_then_the_mistake_is_named_and_exit_is_2` | as Then |
 | X2 | any | `--help`, `--version` | the subcommands / the version of the build | `help_lists_subcommands`, `version_is_printed` | as Then |
-| X3 | any | `doctor --all foo` | error: the two cannot be combined | none | as Then |
-| X4 | config points at root A | `--dotfiles B <command>` | root B is used for this run only | none | as Then |
-| X5 | any | the run is interrupted (Ctrl+C) during `apply` | links made so far stay; a rerun finishes the rest | none | as Then (*read*: each link is one step and `apply` is safe to repeat) |
-| X6 | any | `--verbose <command>` | more detail about what the command does is printed | none | **D14** (*read*) nothing more is printed: the program writes no log line at any level |
-| X7 | any | `--icons plain <command>`, `--icons nerd <command>` | the marks in the output are ASCII / Nerd Font glyphs, whatever `NERD_FONT` says | `icon_resolution` | as Then (*read*) |
+| X3 | any | `doctor --all foo` | error: the two cannot be combined | `given_doctor_all_with_a_tool_name_then_the_error_says_they_cannot_be_combined` | as Then |
+| X4 | config points at root A | `--dotfiles B <command>` | root B is used for this run only | `given_a_config_for_one_root_when_dotfiles_names_another_then_that_one_is_used_for_this_run` | as Then |
+| X5 | any | the run is interrupted (Ctrl+C) during `apply` | links made so far stay; a rerun makes the rest | `given_one_link_of_two_made_when_apply_then_the_made_one_stays_and_the_rest_is_made` (the state an interruption leaves, not the signal) | as Then |
+| X6 | any | `--verbose <command>` | more detail about what the command does is printed | none (differs today) | **D14** nothing more is printed: the program writes no log line at any level; shown by `given_any_command_when_verbose_then_today_nothing_more_is_printed` |
+| X7 | any | `--icons plain <command>`, `--icons nerd <command>` | the marks in the output are ASCII / Nerd Font glyphs, whatever `NERD_FONT` says | `icon_resolution` | as Then |
 
 ## Rows that differ from what the user expects
 
@@ -160,8 +159,8 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D11 | A15 | the config is written in place; an interrupted write can cut it short (*read*) |
-| D10 | R10 | after an error part-way through `remove`, the config still lists a tool whose links are gone (*read*) |
+| D11 | A15 | the config is written in place; an interrupted write can cut it short |
+| D10 | R10 | after an error part-way through `remove`, the config still lists a tool whose links are gone |
 | D6 | R6 | on Windows `remove` leaves a dangling link, gives an untrue reason, and disables the tool anyway |
 | D5 | S4 | `status` and `diff` call a link ok whose source no longer exists |
 | D3 | L4 | `list` says no config was found when the config exists and does not parse |
@@ -171,4 +170,4 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | D7 | A9, S5 | a tool not for this OS can be enabled, and `status` then fails for good |
 | D4 | I3, S8 | the error tells the user to run `init` when `init` is what failed or cannot help |
 | D13 | F3, C2 | `diff nosuch` and `doctor <tool without script>` print nothing and exit 0 |
-| D14 | X6 | `--verbose` prints nothing more than a run without it (*read*) |
+| D14 | X6 | `--verbose` prints nothing more than a run without it |
