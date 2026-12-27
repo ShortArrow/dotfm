@@ -79,17 +79,23 @@ fn dry_run_add_apply_previews_the_newly_enabled_tool() {
     assert!(std::fs::symlink_metadata(home.path().join("foo")).is_err());
 }
 
-/// A tool with two links, `a` and `b`, both enabled; returns the dotfiles
+/// A tool `foo` with two links, `a` and `b`, both enabled; returns the dotfiles
 /// root, the home directory and the path of the config file.
 fn two_link_tool() -> (tempfile::TempDir, tempfile::TempDir, std::path::PathBuf) {
+    two_link_tool_at("b")
+}
+
+/// Like `two_link_tool`, with the second link's destination at `b_dst`
+/// under the home directory.
+fn two_link_tool_at(b_dst: &str) -> (tempfile::TempDir, tempfile::TempDir, std::path::PathBuf) {
     let dotfiles = tempfile::TempDir::new().unwrap();
     let home = tempfile::TempDir::new().unwrap();
     let mut registry = String::from("[tools.foo]\n");
-    for name in ["a", "b"] {
+    for (name, dst) in [("a", "a"), ("b", b_dst)] {
         std::fs::write(dotfiles.path().join(name), name).unwrap();
         let dst = home
             .path()
-            .join(name)
+            .join(dst)
             .display()
             .to_string()
             .replace('\\', "/");
@@ -178,6 +184,53 @@ fn apply_names_every_blocked_link() {
             .replace('\\', "/");
         assert!(err.contains(&dst), "{dst} is not named in: {err}");
     }
+}
+
+/// A parent that cannot be created blocks a link as surely as an occupied
+/// destination, and must be seen before the first link is made.
+#[test]
+fn apply_creates_no_link_when_a_later_parent_cannot_be_created() {
+    let (_dotfiles, home, config) = two_link_tool_at("f/b");
+    std::fs::write(home.path().join("f"), "a file where a folder is needed").unwrap();
+
+    Command::cargo_bin("dotfm")
+        .unwrap()
+        .env("DOTFM_CONFIG", &config)
+        .args(["--icons", "plain", "apply"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("no link of this tool was changed"));
+
+    assert!(std::fs::symlink_metadata(home.path().join("a")).is_err());
+}
+
+#[test]
+fn dry_run_apply_reports_a_parent_that_cannot_be_created() {
+    let (_dotfiles, home, config) = two_link_tool_at("f/b");
+    std::fs::write(home.path().join("f"), "a file where a folder is needed").unwrap();
+
+    Command::cargo_bin("dotfm")
+        .unwrap()
+        .env("DOTFM_CONFIG", &config)
+        .args(["--icons", "plain", "--dry-run", "apply"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn apply_creates_no_link_when_a_later_source_is_missing() {
+    let (dotfiles, home, config) = two_link_tool();
+    std::fs::remove_file(dotfiles.path().join("b")).unwrap();
+
+    Command::cargo_bin("dotfm")
+        .unwrap()
+        .env("DOTFM_CONFIG", &config)
+        .args(["--icons", "plain", "apply"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("src does not exist"));
+
+    assert!(std::fs::symlink_metadata(home.path().join("a")).is_err());
 }
 
 #[cfg(unix)]
