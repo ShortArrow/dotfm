@@ -11,6 +11,13 @@ regular semver rules apply.
 
 ## [Unreleased]
 
+### Changed
+- `dotfm apply` inspects every link of a tool before changing any. When a
+  link is blocked (missing source, occupied destination, occupied `.bak`
+  path), the tool stops with an error naming every blocked link and none of
+  its links is created, replaced or backed up. Earlier, the links declared
+  before the blocked one were already applied.
+
 ### Fixed
 - `dotfm apply --force` no longer overwrites an earlier backup. When
   `<dst>.bak` already exists it stops that link with an error naming the
