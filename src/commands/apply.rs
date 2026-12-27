@@ -26,7 +26,19 @@ pub fn run(
 ) -> Result<ExitCode> {
     let cfg_path = Config::default_path()?;
     let cfg = Config::load(&cfg_path)?;
-    let root = super::util::effective_root(&cfg, dotfiles_override)?;
+    run_with(&cfg, dotfiles_override, tools_filter, opts, icons)
+}
+
+/// Apply against `cfg` as it is in memory, saved or not: `add --apply` under
+/// `--dry-run` previews the enabled list it would have written.
+pub fn run_with(
+    cfg: &Config,
+    dotfiles_override: Option<&Path>,
+    tools_filter: &[String],
+    opts: ApplyOptions,
+    icons: Icons,
+) -> Result<ExitCode> {
+    let root = super::util::effective_root(cfg, dotfiles_override)?;
     let reg = registry::load(&root)?;
     let current_os = Os::current();
 

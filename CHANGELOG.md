@@ -11,7 +11,9 @@ regular semver rules apply.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+- `dotfm --dry-run add <tool> --apply` previews the links of the tool it
+  would enable, instead of failing with "not enabled on this machine".
 
 ## [0.0.6] – 2026-04-19
 

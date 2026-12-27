@@ -35,6 +35,49 @@ fn version_is_printed() {
         .stdout(predicate::str::contains(env!("CARGO_PKG_VERSION")));
 }
 
+/// `--dry-run` writes nothing, so `add --apply` must preview the apply from
+/// the enabled list it would have saved, not from the one still on disk.
+#[test]
+fn dry_run_add_apply_previews_the_newly_enabled_tool() {
+    let dotfiles = tempfile::TempDir::new().unwrap();
+    let home = tempfile::TempDir::new().unwrap();
+    std::fs::create_dir(dotfiles.path().join("foo")).unwrap();
+    let dst = home
+        .path()
+        .join("foo")
+        .display()
+        .to_string()
+        .replace('\\', "/");
+    std::fs::write(
+        dotfiles.path().join("dotfm.toml"),
+        format!(
+            "[tools.foo]\n[[tools.foo.links]]\nsrc = \"foo\"\ndst.windows = \"{dst}\"\ndst.linux = \"{dst}\"\n"
+        ),
+    )
+    .unwrap();
+    let config = home.path().join("config.toml");
+    let dotfm = || {
+        let mut c = Command::cargo_bin("dotfm").unwrap();
+        c.env("DOTFM_CONFIG", &config);
+        c
+    };
+    dotfm()
+        .args(["init", "--dotfiles"])
+        .arg(dotfiles.path())
+        .assert()
+        .success();
+    let before = std::fs::read_to_string(&config).unwrap();
+
+    dotfm()
+        .args(["--dry-run", "add", "foo", "--apply"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("enabled foo"));
+
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), before);
+    assert!(std::fs::symlink_metadata(home.path().join("foo")).is_err());
+}
+
 #[cfg(unix)]
 mod unix_flow {
     use std::fs;
