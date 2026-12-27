@@ -563,10 +563,8 @@ fn given_applied_links_when_apply_relink_then_each_link_is_made_again_and_still_
 
     assert_eq!(ran.code, 0, "{ran:?}");
     assert_eq!(marked(&ran.out, "upd"), 2, "{ran:?}");
-    assert_eq!(
-        std::fs::read_to_string(world.at("a")).unwrap(),
-        "a from dotfiles"
-    );
+    assert_eq!(world.target("a"), world.root.path().join("foo/a"));
+    assert_eq!(world.target("sub/b"), world.root.path().join("foo/b"));
     assert!(world.is_link("a") && world.is_link("sub/b"));
 }
 
@@ -789,10 +787,15 @@ fn given_no_registry_when_remove_then_error_and_the_config_is_kept() {
     std::fs::remove_file(world.root.path().join("dotfm.toml")).unwrap();
 
     let ran = world.run(&["remove", "foo"]);
+    std::fs::write(world.root.path().join("dotfm.toml"), "[tools.foo\n").unwrap();
+    let damaged = world.run(&["remove", "foo"]);
 
     assert_eq!(ran.code, 1, "{ran:?}");
     assert!(ran.err.contains("does not contain dotfm.toml"), "{ran:?}");
+    assert_eq!(damaged.code, 1, "{damaged:?}");
+    assert!(damaged.err.contains("TOML parse error"), "{damaged:?}");
     assert_eq!(world.config_text(), before);
+    assert!(world.is_link("a") && world.is_link("sub/b"));
 }
 
 #[test]
@@ -1095,13 +1098,17 @@ fn given_a_doctor_script_that_fails_when_doctor_names_the_tool_then_it_says_so_a
 
 #[test]
 fn given_a_tool_with_doctor_script_when_doctor_no_generic_then_only_the_script_runs() {
-    let world = World::enabled(&[]);
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.at("a")).unwrap();
 
     let ran = world.run(&["doctor", "--no-generic", "checked"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(ran.out.contains("checked doctor passed"), "{ran:?}");
-    assert!(!ran.out.contains("generic checks"), "{ran:?}");
+    assert_eq!(
+        ran.out.lines().map(str::trim).collect::<Vec<_>>(),
+        ["==> checked doctor", "ok       checked doctor passed"],
+        "{ran:?}"
+    );
 }
 
 // ---- command line ----
@@ -1820,12 +1827,10 @@ fn given_a_config_folder_that_does_not_exist_when_doctor_then_it_is_marked_and_e
             .any(|l| l.contains("XDG_CONFIG_HOME:") && l.ends_with("nowhere")),
         "{ran:?}"
     );
-    let home = ran
-        .out
-        .lines()
-        .find(|l| l.contains("HOME/USERPROFILE:"))
-        .unwrap();
-    assert!(home.trim_start().starts_with("ok"), "{ran:?}");
+    for label in ["HOME/USERPROFILE:", "dotfiles_root:"] {
+        let line = ran.out.lines().find(|l| l.contains(label)).unwrap();
+        assert!(line.trim_start().starts_with("ok"), "{ran:?}");
+    }
 }
 
 #[test]

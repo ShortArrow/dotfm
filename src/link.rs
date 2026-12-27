@@ -355,6 +355,12 @@ mod windows_tests {
 
         assert!(message.contains("creating symlink dst -> src"), "{message}");
         assert!(
+            message.contains(
+                "Windows requires Developer Mode or an elevated (Admin) shell to create symlinks"
+            ),
+            "{message}"
+        );
+        assert!(
             message.contains("Enable Developer Mode in Settings"),
             "{message}"
         );
