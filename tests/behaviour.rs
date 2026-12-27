@@ -156,6 +156,29 @@ impl World {
     }
 }
 
+/// How many output lines begin with `mark`, the word a line opens with
+/// (`ok`, `link`, `rm`, `missing`). Paths in the output are not searched: a
+/// temporary folder's name may hold any short word.
+fn marked(out: &str, mark: &str) -> usize {
+    out.lines()
+        .filter(|l| l.split_whitespace().next() == Some(mark))
+        .count()
+}
+
+/// The dotfiles root as a user reaches it through a symlinked folder. On
+/// Windows the plain path is returned: no symlink is needed there to show
+/// what `remove` does with a link whose source is gone.
+fn root_behind_a_symlink(world: &World) -> PathBuf {
+    #[cfg(unix)]
+    {
+        let link = world.at("dotfiles-link");
+        std::os::unix::fs::symlink(world.root.path(), &link).unwrap();
+        link
+    }
+    #[cfg(windows)]
+    world.root.path().to_path_buf()
+}
+
 // ---- init ----
 
 #[test]
@@ -216,12 +239,13 @@ fn given_an_applied_tool_when_init_force_then_today_the_list_is_emptied_and_noth
     let ran = world.run(&["init", "--force", "--dotfiles", &world.root_arg()]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(!world.config_text().contains("foo"));
+    assert!(!world.config_text().contains("\"foo\""));
     assert!(world.is_link("a"));
-    assert!(
-        !ran.out.contains("foo") && !ran.out.contains("link"),
-        "{ran:?}"
-    );
+    let lines: Vec<&str> = ran.out.lines().collect();
+    assert_eq!(lines.len(), 3, "{ran:?}");
+    assert!(lines[0].starts_with("created "), "{ran:?}");
+    assert!(lines[1].starts_with("  dotfiles_root = "), "{ran:?}");
+    assert!(lines[2].starts_with("run `dotfm add"), "{ran:?}");
     assert_eq!(ran.err, "");
 }
 
@@ -391,13 +415,13 @@ fn given_a_tool_that_is_not_enabled_when_apply_names_it_then_error_and_no_link()
 }
 
 #[test]
-fn given_an_unknown_name_when_apply_names_it_then_the_error_names_it_and_no_link_is_made() {
+fn given_an_unknown_name_when_apply_names_it_then_today_the_error_says_not_enabled() {
     let world = World::enabled(&["foo"]);
 
     let ran = world.run(&["apply", "nosuch"]);
 
     assert_eq!(ran.code, 1, "{ran:?}");
-    assert!(ran.err.contains("nosuch"), "{ran:?}");
+    assert!(ran.err.contains("tool `nosuch` is not enabled"), "{ran:?}");
     assert!(!world.is_link("a"));
 }
 
@@ -442,7 +466,7 @@ fn given_a_source_that_is_gone_when_apply_then_the_source_is_named_and_exit_is_1
 
     assert_eq!(ran.code, 1, "{ran:?}");
     assert!(ran.err.contains("src does not exist"), "{ran:?}");
-    assert!(ran.err.contains("a"), "{ran:?}");
+    assert!(ran.err.contains("foo/a"), "{ran:?}");
 }
 
 #[test]
@@ -452,7 +476,7 @@ fn given_applied_links_when_apply_relink_then_each_link_is_made_again_and_still_
     let ran = world.run(&["apply", "--relink"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.matches("upd").count(), 2, "{ran:?}");
+    assert_eq!(marked(&ran.out, "upd"), 2, "{ran:?}");
     assert_eq!(
         std::fs::read_to_string(world.at("a")).unwrap(),
         "a from dotfiles"
@@ -556,22 +580,22 @@ fn given_one_link_of_two_made_when_apply_then_the_made_one_stays_and_the_rest_is
     let ran = world.run(&["apply"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.matches("ok").count(), 1, "{ran:?}");
-    assert_eq!(ran.out.matches("link").count(), 1, "{ran:?}");
+    assert_eq!(marked(&ran.out, "ok"), 1, "{ran:?}");
+    assert_eq!(marked(&ran.out, "link"), 1, "{ran:?}");
     assert!(world.is_link("a") && world.is_link("sub/b"));
 }
 
 // ---- remove ----
 
 #[test]
-fn given_applied_links_when_dry_run_remove_then_it_names_them_and_changes_nothing() {
+fn given_applied_links_when_dry_run_remove_then_today_it_says_disabled_as_if_done() {
     let world = World::applied(&["foo"]);
     let before = world.config_text();
 
     let ran = world.run(&["--dry-run", "remove", "foo"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.matches("rm ").count(), 2, "{ran:?}");
+    assert_eq!(marked(&ran.out, "rm"), 2, "{ran:?}");
     assert!(ran.out.contains("disabled foo"), "{ran:?}");
     assert!(world.is_link("a") && world.is_link("sub/b"));
     assert_eq!(world.config_text(), before);
@@ -585,7 +609,7 @@ fn given_an_enabled_tool_never_linked_when_remove_then_it_is_disabled_and_each_l
 
     assert_eq!(ran.code, 2, "{ran:?}");
     assert_eq!(ran.out.matches("does not exist").count(), 2, "{ran:?}");
-    assert!(!world.config_text().contains("foo"));
+    assert!(!world.config_text().contains("\"foo\""));
 }
 
 #[test]
@@ -600,7 +624,7 @@ fn given_a_destination_replaced_by_the_users_file_when_remove_then_the_file_is_k
     assert!(ran.out.contains("is not a symlink"), "{ran:?}");
     assert_eq!(std::fs::read_to_string(world.at("a")).unwrap(), "mine");
     assert!(!world.is_link("sub/b"));
-    assert!(!world.config_text().contains("foo"));
+    assert!(!world.config_text().contains("\"foo\""));
 }
 
 #[test]
@@ -617,12 +641,16 @@ fn given_a_name_that_is_not_enabled_or_unknown_when_remove_then_it_says_so_and_c
     assert!(world.is_link("a"));
 }
 
-/// Seen on Windows always, and on macOS where the path of the dotfiles root
-/// goes through a symlink, as its temporary folder does.
-#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_false_reason() {
-    let world = World::applied(&["foo"]);
+    let world = World::no_config();
+    let root = root_behind_a_symlink(&world);
+    world.write_config(&format!(
+        "dotfiles_root = '{}'\nenabled = [\"foo\"]\n",
+        root.display()
+    ));
+    let applied = world.run(&["apply"]);
+    assert_eq!(applied.code, 0, "{applied:?}");
     std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
 
     let ran = world.run(&["remove", "foo"]);
@@ -630,12 +658,13 @@ fn given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_fals
     assert_eq!(ran.code, 2, "{ran:?}");
     assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
     assert!(world.is_link("a"));
-    assert!(!world.config_text().contains("foo"));
+    assert!(!world.config_text().contains("\"foo\""));
 }
 
 #[cfg(target_os = "linux")]
 #[test]
-fn given_a_source_that_is_gone_when_remove_then_on_linux_the_dangling_link_is_deleted() {
+fn given_a_source_that_is_gone_and_a_plain_root_path_when_remove_on_linux_then_the_link_is_deleted()
+{
     let world = World::applied(&["foo"]);
     std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
 
@@ -643,7 +672,7 @@ fn given_a_source_that_is_gone_when_remove_then_on_linux_the_dangling_link_is_de
 
     assert_eq!(ran.code, 0, "{ran:?}");
     assert!(std::fs::symlink_metadata(world.at("a")).is_err());
-    assert!(!world.config_text().contains("foo"));
+    assert!(!world.config_text().contains("\"foo\""));
 }
 
 #[test]
@@ -659,7 +688,7 @@ fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links
     assert_eq!(ran.out.trim(), "not in registry anymore: bar");
     assert_eq!(ran.err, "");
     assert!(world.is_link("locked/c"));
-    assert!(!world.config_text().contains("bar"));
+    assert!(!world.config_text().contains("\"bar\""));
 }
 
 #[test]
@@ -709,7 +738,7 @@ fn given_the_second_tool_fails_when_remove_two_then_today_the_first_stays_enable
 fn given_enabled_is_a_string_when_remove_then_today_it_says_not_enabled() {
     let world = World::enabled(&[]);
     world.write_config(&format!(
-        "dotfm_root = 1\ndotfiles_root = '{}'\nenabled = \"foo\"\n",
+        "dotfiles_root = '{}'\nenabled = \"foo\"\n",
         world.root_arg()
     ));
 
@@ -739,8 +768,8 @@ fn given_a_missing_link_and_an_occupied_one_when_status_then_each_is_marked_and_
     let ran = world.run(&["status"]);
 
     assert_eq!(ran.code, 1, "{ran:?}");
-    assert_eq!(ran.out.matches("!!").count(), 1, "{ran:?}");
-    assert_eq!(ran.out.matches("missing").count(), 1, "{ran:?}");
+    assert_eq!(marked(&ran.out, "!!"), 1, "{ran:?}");
+    assert_eq!(marked(&ran.out, "missing"), 1, "{ran:?}");
 }
 
 #[test]
@@ -752,7 +781,7 @@ fn given_a_source_that_is_gone_when_status_or_diff_then_today_the_link_is_called
     let diff = world.run(&["diff"]);
 
     assert_eq!(status.code, 0, "{status:?}");
-    assert_eq!(status.out.matches("ok").count(), 2, "{status:?}");
+    assert_eq!(marked(&status.out, "ok"), 2, "{status:?}");
     assert_eq!(diff.code, 0, "{diff:?}");
     assert!(diff.out.contains("all enabled links in sync"), "{diff:?}");
 }
@@ -765,7 +794,7 @@ fn given_an_enabled_tool_not_for_this_os_when_status_then_today_its_link_is_miss
     let ran = world.run(&["status"]);
 
     assert_eq!(ran.code, 1, "{ran:?}");
-    assert!(ran.out.contains("missing"), "{ran:?}");
+    assert_eq!(marked(&ran.out, "missing"), 1, "{ran:?}");
 }
 
 #[test]
@@ -877,7 +906,7 @@ fn given_a_tool_that_is_not_enabled_when_diff_names_it_then_the_links_it_would_n
 
     assert_eq!(ran.code, 1, "{ran:?}");
     let missing = ran.out.lines().find(|l| l.contains("missing")).unwrap();
-    assert!(missing.contains("c"), "{ran:?}");
+    assert!(missing.contains("/locked/c"), "{ran:?}");
 }
 
 #[test]
@@ -896,7 +925,6 @@ fn given_applied_links_when_doctor_then_the_environment_and_the_root_are_reporte
         cfg!(windows),
         "{ran:?}"
     );
-    assert!(!ran.out.contains("foo"), "{ran:?}");
 }
 
 #[test]
@@ -986,10 +1014,8 @@ fn given_a_config_for_one_root_when_dotfiles_names_another_then_that_one_is_used
     let ran = world.run(&["--dotfiles", other.path().to_str().unwrap(), "list"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(
-        ran.out.contains("other") && !ran.out.contains("foo"),
-        "{ran:?}"
-    );
+    let tools: Vec<&str> = ran.out.lines().map(str::trim).collect();
+    assert_eq!(tools, ["other"], "{ran:?}");
     assert_eq!(world.config_text(), before);
 }
 
@@ -1050,7 +1076,7 @@ fn given_a_fresh_config_when_add_names_an_unknown_tool_and_a_known_one_then_neit
 }
 
 #[test]
-fn given_a_fresh_config_when_dry_run_add_then_it_prints_enabled_and_keeps_the_config() {
+fn given_a_fresh_config_when_dry_run_add_then_today_it_says_enabled_as_if_done() {
     let world = World::enabled(&[]);
     let before = world.config_text();
 
@@ -1087,7 +1113,7 @@ fn given_an_enabled_tool_when_apply_then_each_link_is_made_and_named() {
     let ran = world.run(&["apply"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.matches("link ").count(), 2, "{ran:?}");
+    assert_eq!(marked(&ran.out, "link"), 2, "{ran:?}");
     assert_eq!(
         std::fs::read_to_string(world.at("a")).unwrap(),
         "a from dotfiles"
@@ -1102,9 +1128,10 @@ fn given_applied_links_when_apply_again_then_each_is_reported_correct_and_nothin
     let ran = world.run(&["apply"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.matches("ok ").count(), 2, "{ran:?}");
-    assert!(
-        !ran.out.contains("link ") && !ran.out.contains("upd"),
+    assert_eq!(marked(&ran.out, "ok"), 2, "{ran:?}");
+    assert_eq!(
+        marked(&ran.out, "link") + marked(&ran.out, "upd"),
+        0,
         "{ran:?}"
     );
 }
@@ -1124,7 +1151,7 @@ fn given_a_link_that_points_somewhere_else_when_apply_then_it_is_pointed_at_the_
     let ran = world.run(&["apply"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.matches("upd").count(), 1, "{ran:?}");
+    assert_eq!(marked(&ran.out, "upd"), 1, "{ran:?}");
     assert_eq!(
         std::fs::read_to_string(world.at("a")).unwrap(),
         "c from dotfiles"
@@ -1138,7 +1165,7 @@ fn given_an_enabled_tool_when_dry_run_apply_then_the_links_are_named_and_none_is
     let ran = world.run(&["--dry-run", "apply"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.matches("link ").count(), 2, "{ran:?}");
+    assert_eq!(marked(&ran.out, "link"), 2, "{ran:?}");
     assert!(!world.is_link("a") && !world.is_link("sub/b"));
 }
 
@@ -1205,7 +1232,7 @@ fn given_a_hook_for_another_os_when_apply_then_the_hook_is_skipped() {
     let ran = world.run(&["apply"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(!ran.out.contains("hook"), "{ran:?}");
+    assert_eq!(marked(&ran.out, "hook:"), 0, "{ran:?}");
 }
 
 #[test]
@@ -1217,7 +1244,7 @@ fn given_applied_links_when_remove_then_the_links_are_deleted_and_the_tool_is_di
     assert_eq!(ran.code, 0, "{ran:?}");
     assert!(std::fs::symlink_metadata(world.at("a")).is_err());
     assert!(std::fs::symlink_metadata(world.at("sub/b")).is_err());
-    assert!(!world.config_text().contains("foo"));
+    assert!(!world.config_text().contains("\"foo\""));
 }
 
 #[test]
@@ -1227,7 +1254,7 @@ fn given_applied_links_when_status_then_every_link_is_ok_and_exit_is_0() {
     let ran = world.run(&["status"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.matches("ok ").count(), 2, "{ran:?}");
+    assert_eq!(marked(&ran.out, "ok"), 2, "{ran:?}");
 }
 
 #[test]

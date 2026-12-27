@@ -59,7 +59,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A4 | fresh | `add nosuch bar` | error lists the available tools; neither is enabled | `given_a_fresh_config_when_add_names_an_unknown_tool_and_a_known_one_then_neither_is_enabled`, `add_unknown_tool_errors` (unix, one name) | as Then |
 | A5 | fresh | `add` with no name | usage error, exit 2 | `given_a_fresh_config_when_add_without_a_name_then_it_is_a_usage_error` | as Then |
 | A6 | fresh | `add foo --apply` | enabled, then its links are made | `given_a_fresh_config_when_add_apply_then_the_tool_is_enabled_and_linked` | as Then |
-| A7 | fresh | `--dry-run add foo` | prints "enabled foo"; config untouched | `given_a_fresh_config_when_dry_run_add_then_it_prints_enabled_and_keeps_the_config`, `dry_run_does_not_touch_filesystem` (unix) | as Then |
+| A7 | fresh | `--dry-run add foo` | says that `foo` would be enabled; config untouched | none (differs today) | **D16** prints "enabled foo" as if it were done; the config is untouched; shown by `given_a_fresh_config_when_dry_run_add_then_today_it_says_enabled_as_if_done` |
 | A8 | fresh | `--dry-run add foo --apply` | previews the links of `foo`; nothing written | `dry_run_add_apply_previews_the_newly_enabled_tool` | as Then |
 | A9 | unsupported tool | `add lin` | refused, or enabled with a note that it does nothing on this OS | none (differs today) | **D7** enabled without a note; `apply` skips it, and `status` then reports its link missing with exit 1 for good; shown by `given_a_tool_not_for_this_os_when_add_then_today_it_is_enabled_without_a_note` |
 | A10 | config holds comments and unknown keys | `add bar` | comments and other keys survive | `given_a_config_with_a_comment_and_an_unknown_key_when_add_then_both_survive`, `enable_disable_preserves_format` (leading comment only) | as Then |
@@ -77,7 +77,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P2 | enabled | `apply` | each link is made and named | `given_an_enabled_tool_when_apply_then_each_link_is_made_and_named`, `init_add_apply_status_remove_flow` (unix) | as Then |
 | P3 | applied | `apply` again | every link reported as already correct; nothing changes | `given_applied_links_when_apply_again_then_each_is_reported_correct_and_nothing_changes`, `init_add_apply_status_remove_flow` (unix) | as Then |
 | P4 | enabled `foo`, `bar` not enabled | `apply bar` | error: not enabled; nothing changes | `given_a_tool_that_is_not_enabled_when_apply_names_it_then_error_and_no_link` | as Then |
-| P5 | enabled | `apply nosuch` | error names the tool; no link is made | `given_an_unknown_name_when_apply_names_it_then_the_error_names_it_and_no_link_is_made` | as Then |
+| P5 | enabled | `apply nosuch` | error says the tool is unknown | none (differs today) | **D15** the error says the tool is not enabled, the words a known tool gets; no link is made; shown by `given_an_unknown_name_when_apply_names_it_then_today_the_error_says_not_enabled` |
 | P6 | occupied | `apply` | error names the file and `--force`; the file is untouched | `given_a_file_at_a_destination_when_apply_then_the_file_and_force_are_named_and_the_file_kept` | as Then |
 | P7 | occupied at the second of two links | `apply` | no link of the tool is made; every blocked link is named | `apply_creates_no_link_when_a_later_destination_is_occupied`, `apply_names_every_blocked_link` | as Then |
 | P8 | occupied | `apply --force` | the file moves to `<dst>.bak`; the link is made | `ensure_force_backs_up_when_no_backup_exists` | as Then |
@@ -104,11 +104,11 @@ Not applicable to this program: network (it uses none) and a second device (each
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
 | R1 | applied | `remove foo` | its links are deleted; `foo` leaves `enabled` | `given_applied_links_when_remove_then_the_links_are_deleted_and_the_tool_is_disabled`, `init_add_apply_status_remove_flow` (unix) | as Then |
-| R2 | applied | `--dry-run remove foo` | names what would be deleted and that the tool would be disabled; links and config untouched | `given_applied_links_when_dry_run_remove_then_it_names_them_and_changes_nothing` | as Then |
+| R2 | applied | `--dry-run remove foo` | names what would be deleted and that the tool would be disabled; links and config untouched | none (differs today) | **D16** names the links, then prints "disabled foo" as if it were done; links and config are untouched; shown by `given_applied_links_when_dry_run_remove_then_today_it_says_disabled_as_if_done` |
 | R3 | enabled, links never made | `remove foo` | disabled; each link is named as absent; exit 2 | `given_an_enabled_tool_never_linked_when_remove_then_it_is_disabled_and_each_link_named_absent` | as Then |
 | R4 | a destination was replaced by the user's own file | `remove foo` | that file is kept and named; the tool's other links are deleted; disabled; exit 2 | `given_a_destination_replaced_by_the_users_file_when_remove_then_the_file_is_kept_and_named` | as Then |
 | R5 | not enabled, or unknown name | `remove foo` | "not enabled" for each name; nothing changes | `given_a_name_that_is_not_enabled_or_unknown_when_remove_then_it_says_so_and_changes_nothing` | as Then |
-| R6 | source gone | `remove foo` | the dangling link is deleted | none (differs today) | **D6** on Windows, and on macOS when the path of the dotfiles root goes through a symlink, the link is kept and the reason given is "points outside dotfiles_root", which is untrue; the tool is disabled, so nothing manages the link any more; shown on Windows and macOS by `given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_false_reason`; on Linux the row holds, by `given_a_source_that_is_gone_when_remove_then_on_linux_the_dangling_link_is_deleted` |
+| R6 | source gone | `remove foo` | the dangling link is deleted | none (differs today) | **D6** on Windows always, and on Linux and macOS when the path of the dotfiles root goes through a symlink, the link is kept and the reason given is "points outside dotfiles_root", which is untrue; the tool is disabled, so nothing manages the link any more; shown by `given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_false_reason`; with a plain path on Linux the row holds, by `given_a_source_that_is_gone_and_a_plain_root_path_when_remove_on_linux_then_the_link_is_deleted` |
 | R7 | enabled tool no longer in the registry | `remove bar` | disabled; told that its links cannot be found and stay on disk | none (differs today) | **D9** disabled with "not in registry anymore"; no word that the links stay; shown by `given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned` |
 | R8 | registry missing or damaged | `remove foo` | error; config untouched | `given_no_registry_when_remove_then_error_and_the_config_is_kept` | as Then |
 | R9 | tool with `script` and no `unscript` | `remove foo` | warning that manual cleanup may be needed | `given_a_tool_with_script_and_no_unscript_when_remove_then_manual_cleanup_is_warned` | as Then |
@@ -161,13 +161,15 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 |---|---|---|
 | D11 | A15 | the config is written in place; an interrupted write can cut it short |
 | D10 | R10 | after an error part-way through `remove`, the config still lists a tool whose links are gone |
-| D6 | R6 | on Windows and macOS `remove` leaves a dangling link, gives an untrue reason, and disables the tool anyway |
+| D6 | R6 | `remove` leaves a link whose source is gone, gives an untrue reason, and disables the tool anyway: on Windows always, elsewhere when the root is reached through a symlink |
 | D5 | S4 | `status` and `diff` call a link ok whose source no longer exists |
 | D3 | L4 | `list` says no config was found when the config exists and does not parse |
+| D16 | A7, R2 | under `--dry-run`, `add` and `remove` say "enabled" and "disabled" as if it were done |
 | D2 | A11, R11, S7 | `enabled` of the wrong type: `add` panics; `status` and `remove` act as if nothing were enabled |
 | D9 | R7 | `remove` of a tool dropped from the registry leaves its links without saying so |
 | D8 | I6 | `init --force` empties the enabled list and leaves the links, without saying so |
 | D7 | A9, S5 | a tool not for this OS can be enabled, and `status` then fails for good |
 | D4 | I3, S8 | the error tells the user to run `init` when `init` is what failed or cannot help |
+| D15 | P5 | `apply` with an unknown name says "not enabled", where `add` says the tool is unknown and lists the tools |
 | D13 | F3, C2 | `diff nosuch` and `doctor <tool without script>` print nothing and exit 0 |
 | D14 | X6 | `--verbose` prints nothing more than a run without it |
