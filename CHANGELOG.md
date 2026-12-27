@@ -11,6 +11,15 @@ regular semver rules apply.
 
 ## [Unreleased]
 
+### Changed
+- `dotfm apply` inspects every link of a tool before changing any. When a
+  link is blocked (missing source, occupied destination, occupied `.bak`
+  path, a file where a parent folder is needed), the tool stops with an
+  error naming every blocked link before any of its links is created,
+  replaced or backed up, and `--dry-run` reports the same errors. Earlier,
+  the links declared before the blocked one were already applied. The other
+  tools of the run are still applied, as before.
+
 ### Fixed
 - `dotfm --dry-run init` no longer writes the config. It prints the file
   it would create or, with `--force`, replace, and leaves an existing

@@ -143,6 +143,160 @@ fn given_a_config_when_dry_run_init_without_force_then_it_fails_as_the_real_run_
         .stderr(predicate::str::contains("already exists"));
 }
 
+/// A tool `foo` with two links, `a` and `b`, both enabled; returns the dotfiles
+/// root, the home directory and the path of the config file.
+fn two_link_tool() -> (tempfile::TempDir, tempfile::TempDir, std::path::PathBuf) {
+    two_link_tool_at("b")
+}
+
+/// Like `two_link_tool`, with the second link's destination at `b_dst`
+/// under the home directory.
+fn two_link_tool_at(b_dst: &str) -> (tempfile::TempDir, tempfile::TempDir, std::path::PathBuf) {
+    let dotfiles = tempfile::TempDir::new().unwrap();
+    let home = tempfile::TempDir::new().unwrap();
+    let mut registry = String::from("[tools.foo]\n");
+    for (name, dst) in [("a", "a"), ("b", b_dst)] {
+        std::fs::write(dotfiles.path().join(name), name).unwrap();
+        let dst = home
+            .path()
+            .join(dst)
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        registry.push_str(&format!(
+            "[[tools.foo.links]]\nsrc = \"{name}\"\ndst.windows = \"{dst}\"\ndst.linux = \"{dst}\"\n"
+        ));
+    }
+    std::fs::write(dotfiles.path().join("dotfm.toml"), registry).unwrap();
+    let config = home.path().join("config.toml");
+    for args in [vec!["init", "--dotfiles"], vec!["add", "foo"]] {
+        let mut c = Command::cargo_bin("dotfm").unwrap();
+        c.env("DOTFM_CONFIG", &config).args(&args);
+        if args[0] == "init" {
+            c.arg(dotfiles.path());
+        }
+        c.assert().success();
+    }
+    (dotfiles, home, config)
+}
+
+/// A blocked link must stop the tool before any of its links is changed:
+/// a half-applied tool leaves the user to work out which links exist.
+#[test]
+fn apply_creates_no_link_when_a_later_destination_is_occupied() {
+    let (_dotfiles, home, config) = two_link_tool();
+    std::fs::write(home.path().join("b"), "mine").unwrap();
+
+    Command::cargo_bin("dotfm")
+        .unwrap()
+        .env("DOTFM_CONFIG", &config)
+        .args(["--icons", "plain", "apply"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("no link of this tool was changed"));
+
+    assert!(std::fs::symlink_metadata(home.path().join("a")).is_err());
+    assert_eq!(
+        std::fs::read_to_string(home.path().join("b")).unwrap(),
+        "mine"
+    );
+}
+
+#[test]
+fn apply_force_backs_up_nothing_when_a_later_backup_path_is_taken() {
+    let (_dotfiles, home, config) = two_link_tool();
+    for name in ["a", "b", "b.bak"] {
+        std::fs::write(home.path().join(name), "mine").unwrap();
+    }
+
+    Command::cargo_bin("dotfm")
+        .unwrap()
+        .env("DOTFM_CONFIG", &config)
+        .args(["--icons", "plain", "apply", "--force"])
+        .assert()
+        .failure();
+
+    let a = std::fs::symlink_metadata(home.path().join("a")).unwrap();
+    assert!(a.is_file(), "a was replaced although b could not be");
+    assert!(std::fs::symlink_metadata(home.path().join("a.bak")).is_err());
+}
+
+/// Every blocked link is named in one run, so one pass of fixes is enough.
+#[test]
+fn apply_names_every_blocked_link() {
+    let (_dotfiles, home, config) = two_link_tool();
+    for name in ["a", "b"] {
+        std::fs::write(home.path().join(name), "mine").unwrap();
+    }
+
+    let out = Command::cargo_bin("dotfm")
+        .unwrap()
+        .env("DOTFM_CONFIG", &config)
+        .args(["--icons", "plain", "apply"])
+        .assert()
+        .failure()
+        .get_output()
+        .stderr
+        .clone();
+    let err = String::from_utf8_lossy(&out).replace('\\', "/");
+    for name in ["a", "b"] {
+        let dst = home
+            .path()
+            .join(name)
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        assert!(err.contains(&dst), "{dst} is not named in: {err}");
+    }
+}
+
+/// A parent that cannot be created blocks a link as surely as an occupied
+/// destination, and must be seen before the first link is made.
+#[test]
+fn apply_creates_no_link_when_a_later_parent_cannot_be_created() {
+    let (_dotfiles, home, config) = two_link_tool_at("f/b");
+    std::fs::write(home.path().join("f"), "a file where a folder is needed").unwrap();
+
+    Command::cargo_bin("dotfm")
+        .unwrap()
+        .env("DOTFM_CONFIG", &config)
+        .args(["--icons", "plain", "apply"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("no link of this tool was changed"));
+
+    assert!(std::fs::symlink_metadata(home.path().join("a")).is_err());
+}
+
+#[test]
+fn dry_run_apply_reports_a_parent_that_cannot_be_created() {
+    let (_dotfiles, home, config) = two_link_tool_at("f/b");
+    std::fs::write(home.path().join("f"), "a file where a folder is needed").unwrap();
+
+    Command::cargo_bin("dotfm")
+        .unwrap()
+        .env("DOTFM_CONFIG", &config)
+        .args(["--icons", "plain", "--dry-run", "apply"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn apply_creates_no_link_when_a_later_source_is_missing() {
+    let (dotfiles, home, config) = two_link_tool();
+    std::fs::remove_file(dotfiles.path().join("b")).unwrap();
+
+    Command::cargo_bin("dotfm")
+        .unwrap()
+        .env("DOTFM_CONFIG", &config)
+        .args(["--icons", "plain", "apply"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("src does not exist"));
+
+    assert!(std::fs::symlink_metadata(home.path().join("a")).is_err());
+}
+
 #[cfg(unix)]
 mod unix_flow {
     use std::fs;
