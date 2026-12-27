@@ -18,7 +18,7 @@ pub mod util;
 pub fn dispatch(cli: Cli) -> Result<ExitCode> {
     let icons = Icons::resolve(cli.icons);
     match cli.command {
-        Cmd::Init { force } => init::run(cli.dotfiles.as_deref(), force),
+        Cmd::Init { force } => init::run(cli.dotfiles.as_deref(), force, cli.dry_run),
         Cmd::Add {
             ref tools,
             apply: run_apply,

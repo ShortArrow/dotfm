@@ -79,6 +79,70 @@ fn dry_run_add_apply_previews_the_newly_enabled_tool() {
     assert!(std::fs::symlink_metadata(home.path().join("foo")).is_err());
 }
 
+/// A dotfiles root holding one tool `foo`, and an empty home; returns both
+/// and the path where the config file belongs.
+fn root_and_home() -> (tempfile::TempDir, tempfile::TempDir, std::path::PathBuf) {
+    let dotfiles = tempfile::TempDir::new().unwrap();
+    let home = tempfile::TempDir::new().unwrap();
+    std::fs::write(dotfiles.path().join("dotfm.toml"), "[tools.foo]\n").unwrap();
+    let config = home.path().join("config.toml");
+    (dotfiles, home, config)
+}
+
+fn dotfm_with(config: &std::path::Path) -> Command {
+    let mut c = Command::cargo_bin("dotfm").unwrap();
+    c.env("DOTFM_CONFIG", config);
+    c
+}
+
+#[test]
+fn given_no_config_when_dry_run_init_then_no_config_is_written() {
+    let (dotfiles, _home, config) = root_and_home();
+
+    dotfm_with(&config)
+        .args(["--dry-run", "init", "--dotfiles"])
+        .arg(dotfiles.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("would create"));
+
+    assert!(!config.exists());
+}
+
+#[test]
+fn given_enabled_tools_when_dry_run_init_force_then_the_enabled_list_is_kept() {
+    let (dotfiles, _home, config) = root_and_home();
+    dotfm_with(&config)
+        .args(["init", "--dotfiles"])
+        .arg(dotfiles.path())
+        .assert()
+        .success();
+    dotfm_with(&config).args(["add", "foo"]).assert().success();
+    let before = std::fs::read_to_string(&config).unwrap();
+
+    dotfm_with(&config)
+        .args(["--dry-run", "init", "--force", "--dotfiles"])
+        .arg(dotfiles.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("would replace"));
+
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), before);
+}
+
+#[test]
+fn given_a_config_when_dry_run_init_without_force_then_it_fails_as_the_real_run_would() {
+    let (dotfiles, _home, config) = root_and_home();
+    std::fs::write(&config, "enabled = []\n").unwrap();
+
+    dotfm_with(&config)
+        .args(["--dry-run", "init", "--dotfiles"])
+        .arg(dotfiles.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("already exists"));
+}
+
 /// A tool `foo` with two links, `a` and `b`, both enabled; returns the dotfiles
 /// root, the home directory and the path of the config file.
 fn two_link_tool() -> (tempfile::TempDir, tempfile::TempDir, std::path::PathBuf) {

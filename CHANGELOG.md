@@ -21,6 +21,9 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- `dotfm --dry-run init` no longer writes the config. It prints the file
+  it would create or, with `--force`, replace, and leaves an existing
+  config and its enabled list untouched.
 - `dotfm apply --force` no longer overwrites an earlier backup. When
   `<dst>.bak` already exists it stops that link with an error naming the
   file, and leaves both `<dst>` and `<dst>.bak` untouched; move or delete
