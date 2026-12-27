@@ -64,6 +64,7 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) 
     match state {
         LinkState::CorrectLink if !relink => Ok(Change::Noop),
         LinkState::Missing => {
+            check_parent_can_exist(dst)?;
             if !dry_run {
                 create_parent(dst)?;
                 create_symlink(src, dst)?;
@@ -103,6 +104,23 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) 
             }
             Ok(Change::BackedUpAndReplaced)
         }
+    }
+}
+
+/// Fail when the nearest existing ancestor of `dst` is not a directory, so
+/// that a dry run reports the parent the real run could not create.
+fn check_parent_can_exist(dst: &Path) -> Result<()> {
+    let nearest = dst
+        .ancestors()
+        .skip(1)
+        .find(|p| fs::symlink_metadata(p).is_ok());
+    match nearest {
+        Some(p) if !p.is_dir() => Err(Error::ParentNotDirectory {
+            path: dst.to_path_buf(),
+            blocker: p.to_path_buf(),
+        }
+        .into()),
+        _ => Ok(()),
     }
 }
 
@@ -213,6 +231,22 @@ fn create_symlink(src: &Path, dst: &Path) -> Result<()> {
 mod backup_tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn ensure_dry_run_reports_a_parent_that_is_a_file() {
+        // Given a regular file where the destination's parent folder must be
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::write(&src, "managed").unwrap();
+        let blocker = dir.path().join("f");
+        std::fs::write(&blocker, "not a folder").unwrap();
+
+        // When a dry run previews the link
+        let result = ensure(&src, &blocker.join("sub").join("dst"), false, true, false);
+
+        // Then it reports the link as blocked, as the real run would
+        assert!(result.is_err(), "{result:?}");
+    }
 
     #[test]
     fn ensure_force_keeps_an_existing_backup() {
