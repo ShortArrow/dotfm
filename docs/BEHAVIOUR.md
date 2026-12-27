@@ -19,14 +19,15 @@ A row that differs carries an id (`D2`…), has `none (differs today)` as Pinned
 It does not check that the assertions of a test are the row's Then; that is compared by reading the test beside its row.
 
 Behaviour that no row describes shows as a change to the code that no test notices: `cargo mutants` lists those.
-Three of them change nothing a user can see, and have no row:
+Three of them change nothing a user can see, so no test can notice them:
 
 - the loop bound in `Config::disable` (`<` or `<=`: the extra turn finds no entry);
-- `init_tracing`, because the program writes no log line (row X6);
+- `init_tracing`: the program writes no log line, which row X6 lists as a difference;
 - `Config::set_dotfiles_root`, which no command calls.
 
-Two rows are held on part of the machines only.
+Four rows are held by less than the event they describe; each says so in its Pinned cell.
 C1: the exit code of `doctor` follows the machine's Developer Mode on Windows, and the test expects the half the machine has.
+P25: the refusal to create a symlink is fed in as the system's error code, not provoked.
 P30 and R12: the unreadable destination is a path with a NUL character, not a folder the user may not enter.
 
 ## States
