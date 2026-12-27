@@ -145,7 +145,8 @@ Existing managers do not solve all of the above simultaneously:
   3. If `wrong link` or `missing`, create the link.
   4. If `existing file` or `existing directory`, abort that link with a clear
      error unless `--force` is given, in which case back up with a `.bak`
-     suffix and replace.
+     suffix and replace. If the `.bak` path already exists, abort that link
+     with an error and leave both files untouched.
 - Then run any `post_apply` hooks (array of command tokens) for that tool.
 - For tools declared with `script` only, run the platform-appropriate script
   (`pwsh` on Windows, `bash` on Linux).

@@ -11,7 +11,11 @@ regular semver rules apply.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+- `dotfm apply --force` no longer overwrites an earlier backup. When
+  `<dst>.bak` already exists it stops that link with an error naming the
+  file, and leaves both `<dst>` and `<dst>.bak` untouched; move or delete
+  the old `.bak`, then rerun.
 
 ## [0.0.6] – 2026-04-19
 
