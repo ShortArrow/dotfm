@@ -147,6 +147,12 @@ Existing managers do not solve all of the above simultaneously:
      error unless `--force` is given, in which case back up with a `.bak`
      suffix and replace. If the `.bak` path already exists, abort that link
      with an error and leave both files untouched.
+- Before changing anything, every link of the tool is inspected. If any
+  link would abort (missing source, occupied destination, occupied `.bak`
+  path, a parent folder that cannot be created because a file is in its
+  place), the tool stops with an error naming each such link before any of
+  its links is created, replaced or backed up. `--dry-run` reports the same
+  errors. The other tools of the run are still applied.
 - Then run any `post_apply` hooks (array of command tokens) for that tool.
 - For tools declared with `script` only, run the platform-appropriate script
   (`pwsh` on Windows, `bash` on Linux).
