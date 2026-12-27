@@ -1556,6 +1556,7 @@ fn given_a_file_where_a_folder_is_needed_when_apply_then_today_the_blocking_file
     for ran in [real, preview] {
         assert_eq!(ran.code, 1, "{ran:?}");
         assert!(ran.err.contains("inspecting"), "{ran:?}");
+        assert!(ran.err.contains("Not a directory"), "{ran:?}");
         assert!(ran.err.contains("/sub/b"), "{ran:?}");
         assert!(!ran.err.contains("cannot create"), "{ran:?}");
         assert!(!world.is_link("a"));
