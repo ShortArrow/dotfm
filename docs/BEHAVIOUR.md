@@ -18,12 +18,16 @@ A row that differs carries an id (`D2`…), has `none (differs today)` as Pinned
 
 It does not check that the assertions of a test are the row's Then; that is compared by reading the test beside its row.
 
-Behaviour that no row describes shows as a change to the code that no test notices: `cargo mutants` lists those.
-Three of them change nothing a user can see, so no test can notice them:
+Behaviour that no row describes shows as a change to the code that no test notices.
+`cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
+On Windows it prints four, of 179 changes tried:
 
-- the loop bound in `Config::disable` (`<` or `<=`: the extra turn finds no entry);
-- `init_tracing`: the program writes no log line, which row X6 lists as a difference;
-- `Config::set_dotfiles_root`, which no command calls.
+- `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
+- `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
+- `replace Config::set_dotfiles_root with ()`: no command calls that function;
+- `replace create_symlink -> Result<()> with Ok(())` in the `create_symlink` for Unix: Windows does not compile that function, so the run there cannot notice it. On Linux and macOS the tests that make a link fail when it is broken, and CI runs them there.
+
+One change is printed as `TIMEOUT`, which counts as noticed: `replace += with *= in Config::disable` makes the loop endless.
 
 Six rows are held by less than the event they describe; each says so in its Pinned cell.
 C1: the exit code of `doctor` follows the machine's Developer Mode on Windows, and the test expects the half the machine has.
