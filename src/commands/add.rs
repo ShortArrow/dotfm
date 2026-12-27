@@ -54,7 +54,8 @@ pub fn run(
     }
 
     if then_apply {
-        return apply::run(
+        return apply::run_with(
+            &cfg,
             dotfiles_override,
             tools,
             apply::ApplyOptions {
