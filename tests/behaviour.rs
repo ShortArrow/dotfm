@@ -632,6 +632,19 @@ fn given_a_source_that_is_gone_when_remove_then_today_on_windows_the_link_stays_
     assert!(!world.config_text().contains("foo"));
 }
 
+#[cfg(unix)]
+#[test]
+fn given_a_source_that_is_gone_when_remove_then_on_linux_and_macos_the_dangling_link_is_deleted() {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
+
+    let ran = world.run(&["remove", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(std::fs::symlink_metadata(world.at("a")).is_err());
+    assert!(!world.config_text().contains("foo"));
+}
+
 #[test]
 fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned()
 {
