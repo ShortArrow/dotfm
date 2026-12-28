@@ -35,13 +35,15 @@ Eight are in functions that Windows does not compile, so the run there cannot no
 
 One change is printed as `TIMEOUT`, which counts as noticed: `replace += with *= in Config::disable` makes the loop endless.
 
-Eight rows are held by less than the event they describe; each says so in its Pinned cell.
+Nine rows are held by less than the event they describe; each says so in its Pinned cell.
 A15: the interrupted write is fed in as a write that fails part-way, not provoked by stopping the program.
-A22: the test needs `sudo` without a password; where that is missing it checks nothing. The CI machines have it.
+A22 and A24: the tests need `sudo` without a password; where that is missing they check nothing. The CI machines have it.
 C1: the exit code of `doctor` follows the machine's Developer Mode on Windows, and the test expects the half the machine has.
 C6 and C8: on a Windows machine with Developer Mode off, `doctor` exits 1 whatever else is wrong, so there only the marked lines show the row; elsewhere the exit code shows it too.
 P25: the refusal to create a symlink is fed in as the system's error code, not provoked.
 P30 and R12: the unreadable destination is a path with a NUL character, not a folder the user may not enter.
+
+Two things the program does have no row and no test, because nothing here can provoke them: when the permissions of the config cannot be copied to its replacement, or the replacement cannot be flushed to the disk, the config is written in place, as in rows A20 and A21.
 
 ## States
 
@@ -93,7 +95,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A12 | no config | `add foo` | error says to run `init` | `given_no_config_when_add_then_the_error_says_to_run_init` | as Then |
 | A13 | config with a syntax error | `add foo` | error shows the line; config untouched | `given_a_config_that_does_not_parse_when_add_then_the_line_is_shown_and_the_config_kept` | as Then |
 | A14 | config without `enabled` | `add foo` | the key is created | `given_a_config_without_enabled_when_add_then_the_key_is_created` | as Then |
-| A15 | the write of the config is interrupted | `add foo` | the old config survives whole | `given_a_write_that_stops_part_way_when_the_config_is_written_then_the_old_file_is_whole_and_alone` (the interruption is fed in as a write that fails part-way, not provoked), `given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_left` | as Then, where the config can be replaced in one step; rows A20, A21 and A23 name where it is written in place instead |
+| A15 | the write of the config is interrupted | `add foo` | the old config survives whole | `given_a_write_that_stops_part_way_when_the_config_is_written_then_the_old_file_is_whole_and_alone` (the interruption is fed in as a write that fails part-way, not provoked), `given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_left` | as Then, where the config can be replaced in one step; rows A20, A21, A23 and A24 name where it is written in place instead |
 | A16 | enabled `foo` | `add bar` | `enabled` lists both, in alphabetical order | `given_an_enabled_tool_when_add_another_then_the_enabled_list_is_in_alphabetical_order` | as Then |
 | A17 | the config is a symlink to a file kept elsewhere (by a full path, by a relative path, or through a second link) | `add foo` | every link stays a link; the file they lead to lists `foo` | `given_a_config_reached_through_a_link_when_add_then_the_link_stays_and_its_file_is_updated`, `given_a_config_reached_through_a_relative_link_when_add_then_the_link_stays_and_its_file_is_updated`, `given_a_config_reached_through_two_links_when_add_then_both_stay_and_the_file_is_updated` | as Then |
 | A18 | the config is read-only | `add foo` | error names the config; config untouched | `given_a_config_that_is_read_only_when_add_then_error_and_the_config_is_kept` | as Then |
@@ -102,6 +104,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A21 | another program has the config open and lets others write it but not replace it (Windows) | `add foo` | `foo` enters `enabled` | `given_another_program_holds_the_config_open_when_add_then_the_tool_is_enabled` (windows) | as Then; the config is written in place here, so row A15 does not hold while it is held open |
 | A22 | the config belongs to the user; the command is run as root (Linux and macOS) | `add foo` | the config still belongs to the user | `given_the_users_config_when_add_runs_as_root_then_the_user_still_owns_it` (unix; runs only where sudo asks for no password, as in CI) | as Then |
 | A23 | the config has a second name (a hard link), as when it is hard-linked into the dotfiles repository | `add foo` | both names show the new list | none (differs today) | **D19** on Windows the second name keeps the old text, because the config is replaced by a new file; shown by `given_a_config_with_a_second_name_when_add_on_windows_then_today_the_second_name_keeps_the_old_text`; on Linux and macOS the row holds, by `given_a_config_with_a_second_name_when_add_then_both_names_show_the_new_list`, where the config is written in place, so row A15 does not hold for such a config |
+| A24 | the config belongs to another owner, and the user may write it (Linux and macOS) | `add foo` | `foo` enters `enabled`; the owner stays | `given_a_config_of_another_owner_that_the_user_may_write_when_add_then_the_owner_stays` (unix; runs only where sudo asks for no password, as in CI) | as Then; the config is written in place here, so row A15 does not hold for such a config |
 
 ## `apply`
 
@@ -212,6 +215,7 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | Id | Rows | What the user meets |
 |---|---|---|
 | D10 | R10 | after an error part-way through `remove`, the config still lists a tool whose links are gone |
+| D19 | A23 | on Windows a second name (hard link) of the config keeps the old text after `init --force`, `add` or `remove` |
 | D6 | R6 | `remove` leaves a link whose source is gone, gives an untrue reason, and disables the tool anyway: on Windows always, elsewhere when the root is reached through a symlink |
 | D5 | S4 | `status` and `diff` call a link ok whose source no longer exists |
 | D3 | L4 | `list` says no config was found when the config exists and does not parse |
@@ -224,6 +228,5 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | D15 | P5 | `apply` with an unknown name says "not enabled", where `add` says the tool is unknown and lists the tools |
 | D17 | P13 | on Linux and macOS, a file where a folder is needed gives "Not a directory" for the destination, not the name of the file in the way |
 | D18 | S10 | `status` calls a hand-made link wrong when its target is a relative path, though the system follows it to the source |
-| D19 | A23 | on Windows a second name (hard link) of the config keeps the old text after `init --force`, `add` or `remove` |
 | D13 | F3, C2 | `diff nosuch` and `doctor <tool without script>` print nothing and exit 0 |
 | D14 | X6 | `--verbose` prints nothing more than a run without it |

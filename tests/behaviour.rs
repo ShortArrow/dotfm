@@ -741,6 +741,37 @@ fn given_another_program_holds_the_config_open_when_add_then_the_tool_is_enabled
     assert_eq!(beside_the_config(&world), ["config.toml"]);
 }
 
+/// The user may write the config but cannot give a new file its owner, so
+/// the config is written in place. Runs only where `sudo` asks for no
+/// password, as on the CI machines.
+#[cfg(unix)]
+#[test]
+fn given_a_config_of_another_owner_that_the_user_may_write_when_add_then_the_owner_stays() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let world = World::enabled(&[]);
+    std::fs::set_permissions(world.config(), std::fs::Permissions::from_mode(0o666)).unwrap();
+    let given_to_root = std::process::Command::new("sudo")
+        .args(["-n", "chown", "0:0"])
+        .arg(world.config())
+        .status()
+        .is_ok_and(|status| status.success());
+    if !given_to_root {
+        return;
+    }
+    let before = std::fs::metadata(world.config()).unwrap();
+
+    let ran = world.run(&["add", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(world.config_text().contains("\"foo\""));
+    let after = std::fs::metadata(world.config()).unwrap();
+    assert_eq!(
+        (after.uid(), after.gid(), after.ino()),
+        (0, 0, before.ino())
+    );
+    assert_eq!(beside_the_config(&world), ["config.toml"]);
+}
+
 /// Runs only where `sudo` asks for no password, as on the CI machines.
 #[cfg(unix)]
 #[test]
