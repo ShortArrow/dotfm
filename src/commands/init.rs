@@ -7,9 +7,19 @@ use crate::config::Config;
 use crate::error::Error;
 use crate::registry;
 
-pub fn run(dotfiles: Option<&Path>, force: bool) -> Result<ExitCode> {
+pub fn run(dotfiles: Option<&Path>, force: bool, dry_run: bool) -> Result<ExitCode> {
     let path = Config::default_path()?;
     let root = resolve_dotfiles_root(dotfiles)?;
+    if dry_run {
+        let exists = path.exists();
+        if exists && !force {
+            return Err(Error::ConfigExists { path }.into());
+        }
+        let verb = if exists { "replace" } else { "create" };
+        println!("would {verb} {}", path.display());
+        println!("  dotfiles_root = {}", root.display());
+        return Ok(ExitCode::SUCCESS);
+    }
     let _cfg = Config::create(&path, &root, force)?;
     println!("created {}", path.display());
     println!("  dotfiles_root = {}", root.display());

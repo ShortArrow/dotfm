@@ -64,6 +64,7 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) 
     match state {
         LinkState::CorrectLink if !relink => Ok(Change::Noop),
         LinkState::Missing => {
+            check_parent_can_exist(dst)?;
             if !dry_run {
                 create_parent(dst)?;
                 create_symlink(src, dst)?;
@@ -86,8 +87,15 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) 
                 }
                 .into());
             }
+            let backup = backup_path(dst);
+            if fs::symlink_metadata(&backup).is_ok() {
+                return Err(Error::BackupOccupied {
+                    path: dst.to_path_buf(),
+                    backup,
+                }
+                .into());
+            }
             if !dry_run {
-                let backup = backup_path(dst);
                 fs::rename(dst, &backup).with_context(|| {
                     format!("backing up {} to {}", dst.display(), backup.display())
                 })?;
@@ -96,6 +104,23 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) 
             }
             Ok(Change::BackedUpAndReplaced)
         }
+    }
+}
+
+/// Fail when the nearest existing ancestor of `dst` is not a directory, so
+/// that a dry run reports the parent the real run could not create.
+fn check_parent_can_exist(dst: &Path) -> Result<()> {
+    let nearest = dst
+        .ancestors()
+        .skip(1)
+        .find(|p| fs::symlink_metadata(p).is_ok());
+    match nearest {
+        Some(p) if !p.is_dir() => Err(Error::ParentNotDirectory {
+            path: dst.to_path_buf(),
+            blocker: p.to_path_buf(),
+        }
+        .into()),
+        _ => Ok(()),
     }
 }
 
@@ -185,27 +210,162 @@ fn create_symlink(src: &Path, dst: &Path) -> Result<()> {
     } else {
         std::os::windows::fs::symlink_file(src, dst)
     };
-    result.map_err(|e| {
-        let raw = e.raw_os_error();
-        // ERROR_PRIVILEGE_NOT_HELD = 1314
-        if raw == Some(1314) {
-            anyhow::anyhow!(
-                "creating symlink {} -> {}: Windows requires Developer Mode or an elevated (Admin) shell to create symlinks. \
-                 Enable Developer Mode in Settings, or run dotfm from an elevated PowerShell.",
-                dst.display(),
-                src.display()
-            )
-        } else {
-            anyhow::Error::from(e)
-                .context(format!("creating symlink {} -> {}", dst.display(), src.display()))
-        }
-    })
+    result.map_err(|e| symlink_refused(e, src, dst))
+}
+
+/// The error for a link Windows would not make. A missing privilege
+/// (ERROR_PRIVILEGE_NOT_HELD, 1314) is answered with what to turn on.
+#[cfg(windows)]
+fn symlink_refused(e: std::io::Error, src: &Path, dst: &Path) -> anyhow::Error {
+    if e.raw_os_error() == Some(1314) {
+        anyhow::anyhow!(
+            "creating symlink {} -> {}: Windows requires Developer Mode or an elevated (Admin) shell to create symlinks. \
+             Enable Developer Mode in Settings, or run dotfm from an elevated PowerShell.",
+            dst.display(),
+            src.display()
+        )
+    } else {
+        anyhow::Error::from(e).context(format!(
+            "creating symlink {} -> {}",
+            dst.display(),
+            src.display()
+        ))
+    }
+}
+
+#[cfg(test)]
+mod backup_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    /// A path no system will look at: it holds a NUL character. It stands for
+    /// any destination whose state cannot be read, such as one in a folder
+    /// the user may not enter.
+    const UNREADABLE: &str = "bad\0name";
+
+    #[test]
+    fn given_a_destination_that_cannot_be_examined_when_ensured_then_it_is_an_error_not_absent() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::write(&src, "from dotfiles").unwrap();
+
+        let err = ensure(&src, Path::new(UNREADABLE), false, true, false).unwrap_err();
+
+        assert!(format!("{err:#}").contains("inspecting bad"), "{err:#}");
+    }
+
+    #[test]
+    fn given_a_destination_that_cannot_be_examined_when_removed_then_it_is_an_error_not_absent() {
+        let dir = tempdir().unwrap();
+
+        let err =
+            remove_if_ours(Path::new("src"), Path::new(UNREADABLE), dir.path(), true).unwrap_err();
+
+        assert!(format!("{err:#}").contains("stat bad"), "{err:#}");
+    }
+
+    #[test]
+    fn ensure_dry_run_reports_a_parent_that_is_a_file() {
+        // Given a regular file where the destination's parent folder must be
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::write(&src, "managed").unwrap();
+        let blocker = dir.path().join("f");
+        std::fs::write(&blocker, "not a folder").unwrap();
+
+        // When a dry run previews the link
+        let result = ensure(&src, &blocker.join("sub").join("dst"), false, true, false);
+
+        // Then it reports the link as blocked, as the real run would
+        assert!(result.is_err(), "{result:?}");
+    }
+
+    #[test]
+    fn ensure_force_keeps_an_existing_backup() {
+        // Given a destination file and a backup left by an earlier --force run
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::write(&src, "managed").unwrap();
+        let dst = dir.path().join("dst");
+        std::fs::write(&dst, "second").unwrap();
+        let backup = dir.path().join("dst.bak");
+        std::fs::write(&backup, "first").unwrap();
+
+        // When --force runs again
+        let result = ensure(&src, &dst, true, false, false);
+
+        // Then the earlier backup still holds what it held
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "first");
+        // and the destination was left alone, with the reason reported
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("dst.bak"), "{err}");
+        assert!(err.contains("move or delete"), "{err}");
+        assert_eq!(std::fs::read_to_string(&dst).unwrap(), "second");
+    }
+
+    #[test]
+    fn ensure_force_dry_run_reports_an_existing_backup() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::write(&src, "managed").unwrap();
+        let dst = dir.path().join("dst");
+        std::fs::write(&dst, "second").unwrap();
+        std::fs::write(dir.path().join("dst.bak"), "first").unwrap();
+
+        assert!(ensure(&src, &dst, true, true, false).is_err());
+    }
+
+    #[test]
+    fn ensure_force_backs_up_when_no_backup_exists() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        std::fs::write(&src, "managed").unwrap();
+        let dst = dir.path().join("dst");
+        std::fs::write(&dst, "original").unwrap();
+
+        let Ok(change) = ensure(&src, &dst, true, false, false) else {
+            // Creating the link needs Developer Mode or elevation on Windows;
+            // the backup itself is what this test is about.
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join("dst.bak")).unwrap(),
+                "original"
+            );
+            return;
+        };
+        assert_eq!(change, Change::BackedUpAndReplaced);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("dst.bak")).unwrap(),
+            "original"
+        );
+    }
 }
 
 #[cfg(all(test, windows))]
 mod windows_tests {
     use super::*;
     use tempfile::tempdir;
+
+    /// The refusal is fed in as the system's error code; no link is attempted.
+    #[test]
+    fn given_windows_refuses_the_privilege_when_a_link_is_made_then_the_error_names_what_to_turn_on()
+     {
+        let refusal = std::io::Error::from_raw_os_error(1314);
+
+        let message = symlink_refused(refusal, Path::new("src"), Path::new("dst")).to_string();
+
+        assert!(message.contains("creating symlink dst -> src"), "{message}");
+        assert!(
+            message.contains(
+                "Windows requires Developer Mode or an elevated (Admin) shell to create symlinks"
+            ),
+            "{message}"
+        );
+        assert!(
+            message.contains("Enable Developer Mode in Settings"),
+            "{message}"
+        );
+        assert!(message.contains("elevated PowerShell"), "{message}");
+    }
 
     #[test]
     fn ensure_replaces_wrong_dir_symlink() {

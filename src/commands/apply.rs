@@ -7,7 +7,7 @@ use crate::config::Config;
 use crate::error::Error;
 use crate::link::{self, Change};
 use crate::os::{self, Os};
-use crate::registry::{self, Tool};
+use crate::registry::{self, ResolvedLink, Tool};
 use crate::style::Icons;
 
 /// Switches of one `apply` run, as typed on the command line.
@@ -26,7 +26,19 @@ pub fn run(
 ) -> Result<ExitCode> {
     let cfg_path = Config::default_path()?;
     let cfg = Config::load(&cfg_path)?;
-    let root = super::util::effective_root(&cfg, dotfiles_override)?;
+    run_with(&cfg, dotfiles_override, tools_filter, opts, icons)
+}
+
+/// Apply against `cfg` as it is in memory, saved or not: `add --apply` under
+/// `--dry-run` previews the enabled list it would have written.
+pub fn run_with(
+    cfg: &Config,
+    dotfiles_override: Option<&Path>,
+    tools_filter: &[String],
+    opts: ApplyOptions,
+    icons: Icons,
+) -> Result<ExitCode> {
+    let root = super::util::effective_root(cfg, dotfiles_override)?;
     let reg = registry::load(&root)?;
     let current_os = Os::current();
 
@@ -87,31 +99,38 @@ fn apply_tool(
     opts: ApplyOptions,
     icons: Icons,
 ) -> Result<()> {
+    let mut items = Vec::new();
     for link in &tool.links {
         let resolved = link
             .resolve(root, current_os, os::expand)
             .with_context(|| format!("resolving link for {name}"))?;
-        let Some(items) = resolved else {
-            continue;
+        items.extend(resolved.into_iter().flatten());
+    }
+
+    let blocked: Vec<String> = items
+        .iter()
+        .filter_map(|item| ensure_link(item, opts.force, true, opts.relink).err())
+        .map(|e| format!("{e:#}"))
+        .collect();
+    if !blocked.is_empty() {
+        anyhow::bail!(
+            "no link of this tool was changed; {} blocked:\n      {}",
+            blocked.len(),
+            blocked.join("\n      ")
+        );
+    }
+
+    for item in &items {
+        let change = ensure_link(item, opts.force, opts.dry_run, opts.relink)?;
+        let badge = match change {
+            Change::Noop => icons.noop,
+            Change::Created => icons.link,
+            Change::Updated => icons.relink,
+            Change::BackedUpAndReplaced => icons.backup,
+            Change::Removed => icons.removed,
+            Change::Skipped { .. } => icons.skipped,
         };
-        for item in items {
-            if !item.src.exists() {
-                anyhow::bail!("src does not exist: {}", item.src.display());
-            }
-            let change = link::ensure(&item.src, &item.dst, opts.force, opts.dry_run, opts.relink)
-                .with_context(|| {
-                    format!("link {} -> {}", item.dst.display(), item.src.display())
-                })?;
-            let badge = match change {
-                Change::Noop => icons.noop,
-                Change::Created => icons.link,
-                Change::Updated => icons.relink,
-                Change::BackedUpAndReplaced => icons.backup,
-                Change::Removed => icons.removed,
-                Change::Skipped { .. } => icons.skipped,
-            };
-            println!("  {badge}  {}", item.dst.display());
-        }
+        println!("  {badge}  {}", item.dst.display());
     }
 
     // script delegation (run only if no explicit links)
@@ -149,6 +168,15 @@ fn apply_tool(
     }
 
     Ok(())
+}
+
+/// `link::ensure` for one resolved link, refusing a source that is missing.
+fn ensure_link(item: &ResolvedLink, force: bool, dry_run: bool, relink: bool) -> Result<Change> {
+    if !item.src.exists() {
+        anyhow::bail!("src does not exist: {}", item.src.display());
+    }
+    link::ensure(&item.src, &item.dst, force, dry_run, relink)
+        .with_context(|| format!("link {} -> {}", item.dst.display(), item.src.display()))
 }
 
 fn run_script(script: &Path, os: Os) -> Result<()> {
