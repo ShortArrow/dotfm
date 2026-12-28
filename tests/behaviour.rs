@@ -631,6 +631,24 @@ fn given_a_config_only_its_owner_may_read_when_add_then_it_stays_so() {
 
 #[cfg(unix)]
 #[test]
+fn given_a_config_its_group_may_write_when_add_then_it_stays_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let world = World::enabled(&[]);
+    std::fs::set_permissions(world.config(), std::fs::Permissions::from_mode(0o664)).unwrap();
+
+    let ran = world.run(&["add", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(world.config_text().contains("\"foo\""));
+    let mode = std::fs::metadata(world.config())
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o664);
+}
+
+#[cfg(unix)]
+#[test]
 fn given_a_config_folder_that_takes_no_new_file_when_add_then_the_config_is_written_as_before() {
     use std::os::unix::fs::PermissionsExt;
     let world = World::enabled(&[]);

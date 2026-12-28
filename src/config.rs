@@ -175,9 +175,8 @@ fn replace(
         return Ok(Replaced::NotPossible);
     };
     if let Some(old) = old {
-        let like_the_old = file
-            .set_permissions(old.permissions())
-            .and_then(|()| keep_owner(&file, &old));
+        let like_the_old =
+            keep_owner(&file, &old).and_then(|()| file.set_permissions(old.permissions()));
         if like_the_old.is_err() {
             return Ok(Replaced::NotPossible);
         }
