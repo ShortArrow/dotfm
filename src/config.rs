@@ -1,3 +1,5 @@
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -58,8 +60,7 @@ impl Config {
         let mut doc = DocumentMut::new();
         doc["dotfiles_root"] = value(dotfiles_root.to_string_lossy().into_owned());
         doc["enabled"] = Item::Value(Value::Array(Array::new()));
-        std::fs::write(path, doc.to_string())
-            .with_context(|| format!("writing {}", path.display()))?;
+        write_file(path, |file| file.write_all(doc.to_string().as_bytes()))?;
         Ok(Self {
             path: path.to_path_buf(),
             doc,
@@ -67,9 +68,9 @@ impl Config {
     }
 
     pub fn save(&self) -> Result<()> {
-        std::fs::write(&self.path, self.doc.to_string())
-            .with_context(|| format!("writing {}", self.path.display()))?;
-        Ok(())
+        write_file(&self.path, |file| {
+            file.write_all(self.doc.to_string().as_bytes())
+        })
     }
 
     pub fn dotfiles_root(&self) -> Option<PathBuf> {
@@ -126,6 +127,13 @@ impl Config {
             .as_array_mut()
             .expect("enabled is array")
     }
+}
+
+/// Give the file at `path` the content that `fill` writes.
+fn write_file(path: &Path, fill: impl FnOnce(&mut File) -> std::io::Result<()>) -> Result<()> {
+    File::create(path)
+        .and_then(|mut file| fill(&mut file))
+        .with_context(|| format!("writing {}", path.display()))
 }
 
 fn array_contains_str(array: &Array, needle: &str) -> bool {
