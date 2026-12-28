@@ -20,12 +20,18 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints four, of 179 changes tried:
+On Windows it prints twelve, of 195 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
 - `replace Config::set_dotfiles_root with ()`: no command calls that function;
-- `replace create_symlink -> Result<()> with Ok(())` in the `create_symlink` for Unix: Windows does not compile that function, so the run there cannot notice it. On Linux and macOS the tests that make a link fail when it is broken, and CI runs them there.
+- `replace match guard error.kind() == std::io::ErrorKind::NotFound with true in replace`: a config that cannot be opened for writing would count as absent. On Windows the move over a read-only file is refused as well, so the user sees the same error. On Linux and macOS the test of row A18 fails, and CI runs it there.
+
+Eight are in functions that Windows does not compile, so the run there cannot notice them. On Linux and macOS a test fails for each, and CI runs them there:
+
+- `replace create_symlink -> Result<()> with Ok(())` in the `create_symlink` for Unix: the tests that make a link fail;
+- `replace has_other_names -> bool with true`, `with false`, and `replace > with ==`, `with <`, `with >=` in `has_other_names`: when every config counts as having a second name the tests of row A15 fail, and when none does the test of row A23 fails;
+- `replace keep_owner -> std::io::Result<()> with Ok(())` and `replace == with != in keep_owner`: the test of row A22 fails.
 
 One change is printed as `TIMEOUT`, which counts as noticed: `replace += with *= in Config::disable` makes the loop endless.
 
