@@ -199,14 +199,7 @@ fn check_windows_developer_mode(icons: Icons) -> Result<bool> {
             "AllowDevelopmentWithoutDevLicense",
         ])
         .output();
-    let enabled = match output {
-        Ok(out) if out.status.success() => {
-            let text = String::from_utf8_lossy(&out.stdout);
-            text.contains("0x1")
-        }
-        _ => false,
-    };
-    if enabled {
+    if developer_mode_is_on(output) {
         println!(
             "  {}  Windows Developer Mode: enabled (symlink creation allowed)",
             icons.ok
@@ -218,6 +211,16 @@ fn check_windows_developer_mode(icons: Icons) -> Result<bool> {
             icons.wrong
         );
         Ok(false)
+    }
+}
+
+/// Read the answer of the registry query: on only when the query succeeded
+/// and the value it printed is 1.
+#[cfg(windows)]
+fn developer_mode_is_on(query: std::io::Result<std::process::Output>) -> bool {
+    match query {
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).contains("0x1"),
+        _ => false,
     }
 }
 
@@ -238,4 +241,31 @@ fn run_doctor_script(root: &Path, script_rel: &str, _tool: &Tool, os: Os) -> Res
             .with_context(|| format!("spawning bash for {}", script_path.display()))?,
     };
     Ok(status.success())
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+    use std::os::windows::process::ExitStatusExt;
+    use std::process::{ExitStatus, Output};
+
+    fn answer(exit: u32, printed: &str) -> std::io::Result<Output> {
+        Ok(Output {
+            status: ExitStatus::from_raw(exit),
+            stdout: printed.as_bytes().to_vec(),
+            stderr: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn given_the_registry_answers_when_developer_mode_is_read_then_only_a_found_value_of_1_is_on() {
+        let value = "    AllowDevelopmentWithoutDevLicense    REG_DWORD    ";
+
+        assert!(developer_mode_is_on(answer(0, &format!("{value}0x1"))));
+        assert!(!developer_mode_is_on(answer(0, &format!("{value}0x0"))));
+        assert!(!developer_mode_is_on(answer(1, &format!("{value}0x1"))));
+        assert!(!developer_mode_is_on(Err(std::io::Error::other(
+            "reg not found"
+        ))));
+    }
 }
