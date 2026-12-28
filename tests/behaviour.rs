@@ -507,12 +507,62 @@ fn config_is_a_link(world: &World) -> bool {
     std::fs::symlink_metadata(world.config()).is_ok_and(|m| m.file_type().is_symlink())
 }
 
-/// A second name (hard link) for the config shows that the file was replaced
-/// in one step and not rewritten: the second name keeps the old text. A write
-/// that is cut short is shown in `src/config.rs`, where the write can be made
-/// to fail.
+/// That the config is replaced in one step and not rewritten shows in the
+/// file's number on Linux and macOS, which changes. On Windows it shows in a
+/// second name (hard link), which keeps the old text. A write that is cut
+/// short is shown in `src/config.rs`, where the write can be made to fail.
 #[test]
 fn given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_left() {
+    let world = World::enabled(&[]);
+    #[cfg(unix)]
+    let number_before = {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(world.config()).unwrap().ino()
+    };
+    #[cfg(windows)]
+    let (before, second_name) = (world.config_text(), world.at("config.second-name"));
+    #[cfg(windows)]
+    std::fs::hard_link(world.config(), &second_name).unwrap();
+
+    let ran = world.run(&["add", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(world.config_text().contains("\"foo\""));
+    assert_eq!(beside_the_config(&world), ["config.toml"]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        assert_ne!(
+            std::fs::metadata(world.config()).unwrap().ino(),
+            number_before
+        );
+    }
+    #[cfg(windows)]
+    assert_eq!(std::fs::read_to_string(second_name).unwrap(), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_config_with_a_second_name_when_add_then_both_names_show_the_new_list() {
+    let world = World::enabled(&[]);
+    let second_name = world.at("config.second-name");
+    std::fs::hard_link(world.config(), &second_name).unwrap();
+
+    let ran = world.run(&["add", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(world.config_text().contains("\"foo\""));
+    assert_eq!(
+        std::fs::read_to_string(second_name).unwrap(),
+        world.config_text()
+    );
+    assert_eq!(beside_the_config(&world), ["config.toml"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn given_a_config_with_a_second_name_when_add_on_windows_then_today_the_second_name_keeps_the_old_text()
+ {
     let world = World::enabled(&[]);
     let before = world.config_text();
     let second_name = world.at("config.second-name");
@@ -523,7 +573,6 @@ fn given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_
     assert_eq!(ran.code, 0, "{ran:?}");
     assert!(world.config_text().contains("\"foo\""));
     assert_eq!(std::fs::read_to_string(second_name).unwrap(), before);
-    assert_eq!(beside_the_config(&world), ["config.toml"]);
 }
 
 #[test]
@@ -585,7 +634,9 @@ fn given_a_config_only_its_owner_may_read_when_add_then_it_stays_so() {
 fn given_a_config_folder_that_takes_no_new_file_when_add_then_the_config_is_written_as_before() {
     use std::os::unix::fs::PermissionsExt;
     let world = World::enabled(&[]);
+    use std::os::unix::fs::MetadataExt;
     let folder = world.config().parent().unwrap().to_path_buf();
+    let number_before = std::fs::metadata(world.config()).unwrap().ino();
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
 
     let ran = world.run(&["add", "foo"]);
@@ -593,6 +644,10 @@ fn given_a_config_folder_that_takes_no_new_file_when_add_then_the_config_is_writ
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(ran.code, 0, "{ran:?}");
     assert!(world.config_text().contains("\"foo\""));
+    assert_eq!(
+        std::fs::metadata(world.config()).unwrap().ino(),
+        number_before
+    );
     assert_eq!(beside_the_config(&world), ["config.toml"]);
 }
 
@@ -648,7 +703,7 @@ fn given_another_program_holds_the_config_open_when_add_then_the_tool_is_enabled
     use std::os::windows::fs::OpenOptionsExt;
     const SHARE_READ_AND_WRITE: u32 = 1 | 2;
     let world = World::enabled(&[]);
-    let held = std::fs::OpenOptions::new()
+    let mut held = std::fs::OpenOptions::new()
         .read(true)
         .share_mode(SHARE_READ_AND_WRITE)
         .open(world.config())
@@ -656,8 +711,14 @@ fn given_another_program_holds_the_config_open_when_add_then_the_tool_is_enabled
 
     let ran = world.run(&["add", "foo"]);
 
+    let mut seen_by_the_holder = String::new();
+    std::io::Read::read_to_string(&mut held, &mut seen_by_the_holder).unwrap();
     drop(held);
     assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(
+        seen_by_the_holder.contains("\"foo\""),
+        "{seen_by_the_holder}"
+    );
     assert!(world.config_text().contains("\"foo\""));
     assert_eq!(beside_the_config(&world), ["config.toml"]);
 }
@@ -675,7 +736,7 @@ fn given_the_users_config_when_add_runs_as_root_then_the_user_still_owns_it() {
         return;
     }
     let world = World::enabled(&[]);
-    let owner = std::fs::metadata(world.config()).unwrap().uid();
+    let before = std::fs::metadata(world.config()).unwrap();
 
     let as_root = std::process::Command::new("sudo")
         .arg("-n")
@@ -690,7 +751,8 @@ fn given_the_users_config_when_add_runs_as_root_then_the_user_still_owns_it() {
 
     assert!(as_root.status.success(), "{as_root:?}");
     assert!(world.config_text().contains("\"foo\""));
-    assert_eq!(std::fs::metadata(world.config()).unwrap().uid(), owner);
+    let after = std::fs::metadata(world.config()).unwrap();
+    assert_eq!((after.uid(), after.gid()), (before.uid(), before.gid()));
 }
 
 // ---- apply ----

@@ -137,9 +137,9 @@ impl Config {
 /// that may not be written is not replaced. The new file keeps the old one's
 /// permissions and owner.
 ///
-/// Where the second file cannot be made, cannot be given the owner, or is not
-/// let into the first one's place, the file is written in place instead, and
-/// a write that is cut short there leaves it cut short.
+/// Where the file has a second name (a hard link), or the second file cannot
+/// be made, made like the first, or moved into its place, the file is written
+/// in place instead, and a write that is cut short there leaves it cut short.
 fn write_file(path: &Path, fill: impl Fn(&mut File) -> std::io::Result<()>) -> Result<()> {
     let target = file_behind(path);
     let staged = staging_path(&target);
@@ -167,23 +167,58 @@ fn replace(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
+    if old.as_ref().is_some_and(has_other_names) {
+        return Ok(Replaced::NotPossible);
+    }
     let _ = std::fs::remove_file(staged);
-    let Ok(mut file) = OpenOptions::new().write(true).create_new(true).open(staged) else {
+    let Ok(mut file) = create_staged(staged, old.is_some()) else {
         return Ok(Replaced::NotPossible);
     };
     if let Some(old) = old {
-        file.set_permissions(old.permissions())?;
-        if keep_owner(&file, &old).is_err() {
+        let like_the_old = file
+            .set_permissions(old.permissions())
+            .and_then(|()| keep_owner(&file, &old));
+        if like_the_old.is_err() {
             return Ok(Replaced::NotPossible);
         }
     }
     fill(&mut file)?;
-    file.sync_all()?;
+    if file.sync_all().is_err() {
+        return Ok(Replaced::NotPossible);
+    }
     drop(file);
     match std::fs::rename(staged, target) {
         Ok(()) => Ok(Replaced::Yes),
         Err(_) => Ok(Replaced::NotPossible),
     }
+}
+
+/// Create the second file. With `private`, nobody but its owner may open it
+/// until it is given the permissions of the file it replaces.
+fn create_staged(staged: &Path, private: bool) -> std::io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    options.open(staged)
+}
+
+/// Whether the file is reached by a second name (a hard link), which a
+/// replacement would leave with the old text. Not known on Windows.
+#[cfg(unix)]
+fn has_other_names(old: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    old.nlink() > 1
+}
+
+#[cfg(not(unix))]
+fn has_other_names(_old: &std::fs::Metadata) -> bool {
+    false
 }
 
 #[cfg(unix)]
@@ -302,5 +337,17 @@ mod tests {
             .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(names, ["config.toml"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn given_a_file_to_replace_when_the_second_file_is_made_then_only_its_owner_may_open_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir().unwrap();
+
+        let file = create_staged(&dir.path().join("second"), true).unwrap();
+
+        let mode = file.metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "{mode:o}");
     }
 }
