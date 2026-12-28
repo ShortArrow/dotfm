@@ -21,6 +21,14 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- The config is no longer written in place. `init`, `add` and `remove` write
+  the new text to a second file in the same folder and move it over the
+  config once it is complete, so a write that is cut short (a full disk, a
+  crash, a power cut) leaves the old config whole. A config that is a
+  symlink stays a symlink, a read-only config is still refused, and the
+  permissions are kept. Two things change: another name (hard link) of the
+  config keeps the old text, and the folder of the config must allow a new
+  file.
 - `dotfm --dry-run init` no longer writes the config. It prints the file
   it would create or, with `--force`, replace, and leaves an existing
   config and its enabled list untouched.

@@ -29,7 +29,8 @@ On Windows it prints four, of 179 changes tried:
 
 One change is printed as `TIMEOUT`, which counts as noticed: `replace += with *= in Config::disable` makes the loop endless.
 
-Six rows are held by less than the event they describe; each says so in its Pinned cell.
+Seven rows are held by less than the event they describe; each says so in its Pinned cell.
+A15: the interrupted write is fed in as a write that fails part-way, not provoked by stopping the program.
 C1: the exit code of `doctor` follows the machine's Developer Mode on Windows, and the test expects the half the machine has.
 C6 and C8: on a Windows machine with Developer Mode off, `doctor` exits 1 whatever else is wrong, so there only the marked lines show the row; elsewhere the exit code shows it too.
 P25: the refusal to create a symlink is fed in as the system's error code, not provoked.
@@ -64,6 +65,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | I7 | no config | `--dry-run init` | prints what would be created; no file is written | `given_no_config_when_dry_run_init_then_no_config_is_written` | as Then |
 | I8 | enabled | `--dry-run init --force` | prints what would be replaced; config untouched | `given_enabled_tools_when_dry_run_init_force_then_the_enabled_list_is_kept` | as Then |
 | I9 | config with a syntax error | `init` | error says the file exists and how to replace it | `given_a_config_that_does_not_parse_when_init_then_the_error_says_it_exists_and_names_force` | as Then |
+| I10 | the config is a symlink to a file kept elsewhere | `init --force` | the link stays a link; the file it points to is replaced | `given_a_config_reached_through_a_link_when_init_force_then_the_link_stays_and_its_file_is_replaced` | as Then |
+| I11 | the config is a symlink to a file that does not exist | `init` | the file is created where the link points; the link stays | `given_a_config_link_whose_file_is_gone_when_init_then_the_file_is_made_where_the_link_points` | as Then |
 
 ## `add`
 
@@ -83,8 +86,12 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A12 | no config | `add foo` | error says to run `init` | `given_no_config_when_add_then_the_error_says_to_run_init` | as Then |
 | A13 | config with a syntax error | `add foo` | error shows the line; config untouched | `given_a_config_that_does_not_parse_when_add_then_the_line_is_shown_and_the_config_kept` | as Then |
 | A14 | config without `enabled` | `add foo` | the key is created | `given_a_config_without_enabled_when_add_then_the_key_is_created` | as Then |
-| A15 | the write of the config is interrupted | `add foo` | the old config survives whole | none (differs today) | **D11** the file is written in place, so an interrupted write can leave it cut short; shown by `given_a_config_when_add_then_today_the_file_is_rewritten_in_place` |
+| A15 | the write of the config is interrupted | `add foo` | the old config survives whole | `given_a_write_that_stops_part_way_when_the_config_is_written_then_the_old_file_is_whole_and_alone` (the interruption is fed in as a write that fails part-way, not provoked), `given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_left` | as Then; a second name (hard link) of the config keeps the old text |
 | A16 | enabled `foo` | `add bar` | `enabled` lists both, in alphabetical order | `given_an_enabled_tool_when_add_another_then_the_enabled_list_is_in_alphabetical_order` | as Then |
+| A17 | the config is a symlink to a file kept elsewhere | `add foo` | the link stays a link; the file it points to lists `foo` | `given_a_config_reached_through_a_link_when_add_then_the_link_stays_and_its_file_is_updated` | as Then |
+| A18 | the config is read-only | `add foo` | error names the config; config untouched | `given_a_config_that_is_read_only_when_add_then_error_and_the_config_is_kept` | as Then |
+| A19 | the config may be read by its owner only (Linux and macOS) | `add foo` | it may still be read by its owner only | `given_a_config_only_its_owner_may_read_when_add_then_it_stays_so` (unix) | as Then |
+| A20 | the folder of the config takes no new file (Linux and macOS) | `add foo` | error names the config; config untouched | `given_a_config_folder_that_takes_no_new_file_when_add_then_error_and_the_config_is_kept` (unix) | as Then |
 
 ## `apply`
 
@@ -194,7 +201,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D11 | A15 | the config is written in place; an interrupted write can cut it short |
 | D10 | R10 | after an error part-way through `remove`, the config still lists a tool whose links are gone |
 | D6 | R6 | `remove` leaves a link whose source is gone, gives an untrue reason, and disables the tool anyway: on Windows always, elsewhere when the root is reached through a symlink |
 | D5 | S4 | `status` and `diff` call a link ok whose source no longer exists |

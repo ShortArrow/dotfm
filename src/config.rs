@@ -1,4 +1,4 @@
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -129,11 +129,67 @@ impl Config {
     }
 }
 
-/// Give the file at `path` the content that `fill` writes.
+/// Give the file at `path` the content that `fill` writes, or leave it as it
+/// was: the content goes to a second file in the same folder, which takes the
+/// place of the first in one step once it is complete.
+///
+/// A symlink at `path` is kept and the file it points to is replaced. A file
+/// that may not be written is not replaced. The new file keeps the old one's
+/// permissions.
 fn write_file(path: &Path, fill: impl FnOnce(&mut File) -> std::io::Result<()>) -> Result<()> {
-    File::create(path)
-        .and_then(|mut file| fill(&mut file))
-        .with_context(|| format!("writing {}", path.display()))
+    let target = file_behind(path);
+    let staged = staging_path(&target);
+    let replaced = stage(&target, &staged, fill).and_then(|()| std::fs::rename(&staged, &target));
+    if replaced.is_err() {
+        let _ = std::fs::remove_file(&staged);
+    }
+    replaced.with_context(|| format!("writing {}", path.display()))
+}
+
+/// The file that `path` names once the symlinks at `path` itself are followed.
+/// The file need not exist.
+fn file_behind(path: &Path) -> PathBuf {
+    const MOST_LINKS_FOLLOWED: usize = 40;
+    let mut file = path.to_path_buf();
+    for _ in 0..MOST_LINKS_FOLLOWED {
+        let Ok(pointed_to) = std::fs::read_link(&file) else {
+            break;
+        };
+        file = match file.parent() {
+            Some(folder) => folder.join(pointed_to),
+            None => pointed_to,
+        };
+    }
+    file
+}
+
+fn staging_path(target: &Path) -> PathBuf {
+    let mut name = std::ffi::OsString::from(".");
+    name.push(target.file_name().unwrap_or_default());
+    name.push(format!(".tmp-{}", std::process::id()));
+    target.with_file_name(name)
+}
+
+fn stage(
+    target: &Path,
+    staged: &Path,
+    fill: impl FnOnce(&mut File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let permissions = match OpenOptions::new().write(true).open(target) {
+        Ok(existing) => Some(existing.metadata()?.permissions()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let _ = std::fs::remove_file(staged);
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(staged)?;
+    if let Some(permissions) = permissions {
+        file.set_permissions(permissions)?;
+    }
+    fill(&mut file)?;
+    file.sync_all()
 }
 
 fn array_contains_str(array: &Array, needle: &str) -> bool {
@@ -190,5 +246,28 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("# leading comment"));
         assert_eq!(cfg.enabled(), vec!["a".to_string(), "c".to_string()]);
+    }
+
+    #[test]
+    fn given_a_write_that_stops_part_way_when_the_config_is_written_then_the_old_file_is_whole_and_alone()
+     {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "old and whole").unwrap();
+
+        let stopped = write_file(&path, |file| {
+            file.write_all(b"ha")?;
+            Err(std::io::Error::other("the disk is full"))
+        });
+
+        let message = format!("{:#}", stopped.unwrap_err());
+        assert!(message.contains("writing"), "{message}");
+        assert!(message.contains("the disk is full"), "{message}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old and whole");
+        let names: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["config.toml"]);
     }
 }
