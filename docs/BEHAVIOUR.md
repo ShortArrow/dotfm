@@ -29,8 +29,9 @@ On Windows it prints four, of 179 changes tried:
 
 One change is printed as `TIMEOUT`, which counts as noticed: `replace += with *= in Config::disable` makes the loop endless.
 
-Seven rows are held by less than the event they describe; each says so in its Pinned cell.
+Eight rows are held by less than the event they describe; each says so in its Pinned cell.
 A15: the interrupted write is fed in as a write that fails part-way, not provoked by stopping the program.
+A22: the test needs `sudo` without a password; where that is missing it checks nothing. The CI machines have it.
 C1: the exit code of `doctor` follows the machine's Developer Mode on Windows, and the test expects the half the machine has.
 C6 and C8: on a Windows machine with Developer Mode off, `doctor` exits 1 whatever else is wrong, so there only the marked lines show the row; elsewhere the exit code shows it too.
 P25: the refusal to create a symlink is fed in as the system's error code, not provoked.
@@ -88,10 +89,12 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A14 | config without `enabled` | `add foo` | the key is created | `given_a_config_without_enabled_when_add_then_the_key_is_created` | as Then |
 | A15 | the write of the config is interrupted | `add foo` | the old config survives whole | `given_a_write_that_stops_part_way_when_the_config_is_written_then_the_old_file_is_whole_and_alone` (the interruption is fed in as a write that fails part-way, not provoked), `given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_left` | as Then; a second name (hard link) of the config keeps the old text |
 | A16 | enabled `foo` | `add bar` | `enabled` lists both, in alphabetical order | `given_an_enabled_tool_when_add_another_then_the_enabled_list_is_in_alphabetical_order` | as Then |
-| A17 | the config is a symlink to a file kept elsewhere | `add foo` | the link stays a link; the file it points to lists `foo` | `given_a_config_reached_through_a_link_when_add_then_the_link_stays_and_its_file_is_updated` | as Then |
+| A17 | the config is a symlink to a file kept elsewhere (by a full path, by a relative path, or through a second link) | `add foo` | every link stays a link; the file they lead to lists `foo` | `given_a_config_reached_through_a_link_when_add_then_the_link_stays_and_its_file_is_updated`, `given_a_config_reached_through_a_relative_link_when_add_then_the_link_stays_and_its_file_is_updated`, `given_a_config_reached_through_two_links_when_add_then_both_stay_and_the_file_is_updated` | as Then |
 | A18 | the config is read-only | `add foo` | error names the config; config untouched | `given_a_config_that_is_read_only_when_add_then_error_and_the_config_is_kept` | as Then |
 | A19 | the config may be read by its owner only (Linux and macOS) | `add foo` | it may still be read by its owner only | `given_a_config_only_its_owner_may_read_when_add_then_it_stays_so` (unix) | as Then |
-| A20 | the folder of the config takes no new file (Linux and macOS) | `add foo` | error names the config; config untouched | `given_a_config_folder_that_takes_no_new_file_when_add_then_error_and_the_config_is_kept` (unix) | as Then |
+| A20 | the folder of the config takes no new file (Linux and macOS) | `add foo` | `foo` enters `enabled`, as before the config was replaced in one step | `given_a_config_folder_that_takes_no_new_file_when_add_then_the_config_is_written_as_before` (unix) | as Then; the config is written in place here, so row A15 does not hold in such a folder |
+| A21 | another program has the config open and lets others write it but not replace it (Windows) | `add foo` | `foo` enters `enabled` | `given_another_program_holds_the_config_open_when_add_then_the_tool_is_enabled` (windows) | as Then; the config is written in place here, so row A15 does not hold while it is held open |
+| A22 | the config belongs to the user; the command is run as root (Linux and macOS) | `add foo` | the config still belongs to the user | `given_the_users_config_when_add_runs_as_root_then_the_user_still_owns_it` (unix; runs only where sudo asks for no password, as in CI) | as Then |
 
 ## `apply`
 

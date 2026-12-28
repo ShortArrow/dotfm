@@ -135,15 +135,70 @@ impl Config {
 ///
 /// A symlink at `path` is kept and the file it points to is replaced. A file
 /// that may not be written is not replaced. The new file keeps the old one's
-/// permissions.
-fn write_file(path: &Path, fill: impl FnOnce(&mut File) -> std::io::Result<()>) -> Result<()> {
+/// permissions and owner.
+///
+/// Where the second file cannot be made, cannot be given the owner, or is not
+/// let into the first one's place, the file is written in place instead, and
+/// a write that is cut short there leaves it cut short.
+fn write_file(path: &Path, fill: impl Fn(&mut File) -> std::io::Result<()>) -> Result<()> {
     let target = file_behind(path);
     let staged = staging_path(&target);
-    let replaced = stage(&target, &staged, fill).and_then(|()| std::fs::rename(&staged, &target));
-    if replaced.is_err() {
-        let _ = std::fs::remove_file(&staged);
+    let written = match replace(&target, &staged, &fill) {
+        Ok(Replaced::Yes) => Ok(()),
+        Ok(Replaced::NotPossible) => File::create(&target).and_then(|mut file| fill(&mut file)),
+        Err(error) => Err(error),
+    };
+    let _ = std::fs::remove_file(&staged);
+    written.with_context(|| format!("writing {}", path.display()))
+}
+
+enum Replaced {
+    Yes,
+    NotPossible,
+}
+
+fn replace(
+    target: &Path,
+    staged: &Path,
+    fill: impl Fn(&mut File) -> std::io::Result<()>,
+) -> std::io::Result<Replaced> {
+    let old = match OpenOptions::new().write(true).open(target) {
+        Ok(existing) => Some(existing.metadata()?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let _ = std::fs::remove_file(staged);
+    let Ok(mut file) = OpenOptions::new().write(true).create_new(true).open(staged) else {
+        return Ok(Replaced::NotPossible);
+    };
+    if let Some(old) = old {
+        file.set_permissions(old.permissions())?;
+        if keep_owner(&file, &old).is_err() {
+            return Ok(Replaced::NotPossible);
+        }
     }
-    replaced.with_context(|| format!("writing {}", path.display()))
+    fill(&mut file)?;
+    file.sync_all()?;
+    drop(file);
+    match std::fs::rename(staged, target) {
+        Ok(()) => Ok(Replaced::Yes),
+        Err(_) => Ok(Replaced::NotPossible),
+    }
+}
+
+#[cfg(unix)]
+fn keep_owner(file: &File, old: &std::fs::Metadata) -> std::io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let new = file.metadata()?;
+    if (new.uid(), new.gid()) == (old.uid(), old.gid()) {
+        return Ok(());
+    }
+    std::os::unix::fs::fchown(file, Some(old.uid()), Some(old.gid()))
+}
+
+#[cfg(not(unix))]
+fn keep_owner(_file: &File, _old: &std::fs::Metadata) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// The file that `path` names once the symlinks at `path` itself are followed.
@@ -168,28 +223,6 @@ fn staging_path(target: &Path) -> PathBuf {
     name.push(target.file_name().unwrap_or_default());
     name.push(format!(".tmp-{}", std::process::id()));
     target.with_file_name(name)
-}
-
-fn stage(
-    target: &Path,
-    staged: &Path,
-    fill: impl FnOnce(&mut File) -> std::io::Result<()>,
-) -> std::io::Result<()> {
-    let permissions = match OpenOptions::new().write(true).open(target) {
-        Ok(existing) => Some(existing.metadata()?.permissions()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
-    };
-    let _ = std::fs::remove_file(staged);
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(staged)?;
-    if let Some(permissions) = permissions {
-        file.set_permissions(permissions)?;
-    }
-    fill(&mut file)?;
-    file.sync_all()
 }
 
 fn array_contains_str(array: &Array, needle: &str) -> bool {

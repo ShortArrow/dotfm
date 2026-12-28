@@ -21,14 +21,18 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
-- The config is no longer written in place. `init`, `add` and `remove` write
-  the new text to a second file in the same folder and move it over the
-  config once it is complete, so a write that is cut short (a full disk, a
-  crash, a power cut) leaves the old config whole. A config that is a
-  symlink stays a symlink, a read-only config is still refused, and the
-  permissions are kept. Two things change: another name (hard link) of the
-  config keeps the old text, and the folder of the config must allow a new
-  file.
+- A write of the config that is cut short (a full disk, a crash, a power
+  cut) no longer leaves the config cut short. `init`, `add` and `remove`
+  write the new text to a second file in the same folder
+  (`.config.toml.tmp-<pid>`) and move it over the config once it is
+  complete. A config that is a symlink stays a symlink, a read-only config
+  is still refused, and the permission bits and the owner are kept. Where
+  the config cannot be replaced this way (its folder takes no new file, or
+  another program holds it open on Windows), it is written in place as
+  before. What changes for an existing setup: another name (hard link) of
+  the config keeps the old text, access lists and extended attributes of
+  the config are not carried over, and a run that is killed can leave the
+  second file behind.
 - `dotfm --dry-run init` no longer writes the config. It prints the file
   it would create or, with `--force`, replace, and leaves an existing
   config and its enabled list untouched.
