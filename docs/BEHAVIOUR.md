@@ -43,7 +43,15 @@ C6 and C8: on a Windows machine with Developer Mode off, `doctor` exits 1 whatev
 P25: the refusal to create a symlink is fed in as the system's error code, not provoked.
 P30 and R12: the unreadable destination is a path with a NUL character, not a folder the user may not enter.
 
-Two things the program does have no row and no test, because nothing here can provoke them: when the permissions of the config cannot be copied to its replacement, or the replacement cannot be flushed to the disk, the config is written in place, as in rows A20 and A21.
+The config is written in place, so that row A15 does not hold, in five cases and no other:
+
+- its folder takes no new file, or the name of the second file (`.config.toml.tmp-<pid>`) is held by something that cannot be deleted (row A20);
+- the second file is not let into the config's place, as when another program holds the config open on Windows (row A21);
+- on Linux and macOS, the config has a second name (row A23);
+- on Linux and macOS, the config belongs to another owner, whom the second file cannot be given (row A24);
+- the permissions of the config cannot be copied to the second file. This case has no row and no test, because nothing here can provoke it.
+
+In each of them nothing has been written when the choice is made, or, in the second, the complete new text exists. Once text has gone to the second file, a failure to write or to flush it is an error and the config is not touched.
 
 ## States
 
@@ -95,7 +103,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A12 | no config | `add foo` | error says to run `init` | `given_no_config_when_add_then_the_error_says_to_run_init` | as Then |
 | A13 | config with a syntax error | `add foo` | error shows the line; config untouched | `given_a_config_that_does_not_parse_when_add_then_the_line_is_shown_and_the_config_kept` | as Then |
 | A14 | config without `enabled` | `add foo` | the key is created | `given_a_config_without_enabled_when_add_then_the_key_is_created` | as Then |
-| A15 | the write of the config is interrupted | `add foo` | the old config survives whole | `given_a_write_that_stops_part_way_when_the_config_is_written_then_the_old_file_is_whole_and_alone` (the interruption is fed in as a write that fails part-way, not provoked), `given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_left` | as Then, where the config can be replaced in one step; rows A20, A21, A23 and A24 name where it is written in place instead |
+| A15 | the write of the config is interrupted | `add foo` | the old config survives whole | `given_a_write_that_stops_part_way_when_the_config_is_written_then_the_old_file_is_whole_and_alone` (the interruption is fed in as a write that fails part-way, not provoked), `given_a_flush_that_fails_when_the_config_is_written_then_the_old_file_is_whole_and_alone` (a full disk reported when the file is flushed, fed in the same way), `given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_left` | as Then, where the config can be replaced in one step; the five cases where it is written in place instead are listed under "What keeps this table true" |
 | A16 | enabled `foo` | `add bar` | `enabled` lists both, in alphabetical order | `given_an_enabled_tool_when_add_another_then_the_enabled_list_is_in_alphabetical_order` | as Then |
 | A17 | the config is a symlink to a file kept elsewhere (by a full path, by a relative path, or through a second link) | `add foo` | every link stays a link; the file they lead to lists `foo` | `given_a_config_reached_through_a_link_when_add_then_the_link_stays_and_its_file_is_updated`, `given_a_config_reached_through_a_relative_link_when_add_then_the_link_stays_and_its_file_is_updated`, `given_a_config_reached_through_two_links_when_add_then_both_stay_and_the_file_is_updated` | as Then |
 | A18 | the config is read-only | `add foo` | error names the config; config untouched | `given_a_config_that_is_read_only_when_add_then_error_and_the_config_is_kept` | as Then |

@@ -140,10 +140,22 @@ impl Config {
 /// Where the file has a second name (a hard link), or the second file cannot
 /// be made, made like the first, or moved into its place, the file is written
 /// in place instead, and a write that is cut short there leaves it cut short.
+/// Once content has gone to the second file, a failure to write or to flush
+/// it is an error and the first file is not touched.
 fn write_file(path: &Path, fill: impl Fn(&mut File) -> std::io::Result<()>) -> Result<()> {
+    write_file_flushed_by(path, fill, File::sync_all)
+}
+
+/// `write_file`, with the step that makes the second file reach the disk
+/// given as `flush`.
+fn write_file_flushed_by(
+    path: &Path,
+    fill: impl Fn(&mut File) -> std::io::Result<()>,
+    flush: impl Fn(&File) -> std::io::Result<()>,
+) -> Result<()> {
     let target = file_behind(path);
     let staged = staging_path(&target);
-    let written = match replace(&target, &staged, &fill) {
+    let written = match replace(&target, &staged, &fill, flush) {
         Ok(Replaced::Yes) => Ok(()),
         Ok(Replaced::NotPossible) => File::create(&target).and_then(|mut file| fill(&mut file)),
         Err(error) => Err(error),
@@ -152,6 +164,7 @@ fn write_file(path: &Path, fill: impl Fn(&mut File) -> std::io::Result<()>) -> R
     written.with_context(|| format!("writing {}", path.display()))
 }
 
+#[derive(Debug, PartialEq)]
 enum Replaced {
     Yes,
     NotPossible,
@@ -161,6 +174,7 @@ fn replace(
     target: &Path,
     staged: &Path,
     fill: impl Fn(&mut File) -> std::io::Result<()>,
+    flush: impl Fn(&File) -> std::io::Result<()>,
 ) -> std::io::Result<Replaced> {
     let old = match OpenOptions::new().write(true).open(target) {
         Ok(existing) => Some(existing.metadata()?),
@@ -182,9 +196,7 @@ fn replace(
         }
     }
     fill(&mut file)?;
-    if file.sync_all().is_err() {
-        return Ok(Replaced::NotPossible);
-    }
+    flush(&file)?;
     drop(file);
     match std::fs::rename(staged, target) {
         Ok(()) => Ok(Replaced::Yes),
@@ -336,6 +348,50 @@ mod tests {
             .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(names, ["config.toml"]);
+    }
+
+    #[test]
+    fn given_a_flush_that_fails_when_the_config_is_written_then_the_old_file_is_whole_and_alone() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "old and whole").unwrap();
+
+        let stopped = write_file_flushed_by(
+            &path,
+            |file| file.write_all(b"new"),
+            |_| Err(std::io::Error::other("the disk is full")),
+        );
+
+        let message = format!("{:#}", stopped.unwrap_err());
+        assert!(message.contains("writing"), "{message}");
+        assert!(message.contains("the disk is full"), "{message}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old and whole");
+        let names: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["config.toml"]);
+    }
+
+    #[test]
+    fn given_a_second_file_left_by_an_earlier_run_when_the_config_is_written_then_it_is_still_replaced()
+     {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "old").unwrap();
+        let staged = staging_path(&path);
+        std::fs::write(&staged, "left by a run that was killed").unwrap();
+
+        let replaced = replace(
+            &path,
+            &staged,
+            |file| file.write_all(b"new"),
+            File::sync_all,
+        );
+
+        assert_eq!(replaced.unwrap(), Replaced::Yes);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert!(!staged.exists());
     }
 
     #[cfg(unix)]
