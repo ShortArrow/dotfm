@@ -1186,6 +1186,27 @@ fn given_the_second_tool_fails_and_the_config_is_read_only_when_remove_two_then_
     assert!(world.config_text().contains("\"foo\""));
 }
 
+/// Nothing was removed, so there is nothing to save: the config, which
+/// cannot be written here, is not written and no warning is due.
+#[test]
+fn given_the_first_tool_fails_when_remove_two_then_the_config_is_not_written() {
+    let world = World::applied(&["bar", "foo"]);
+    let before = world.config_text();
+    let mut permissions = std::fs::metadata(world.config()).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(world.config(), permissions).unwrap();
+
+    let ran = while_the_link_cannot_be_deleted(&world, "locked/c", || {
+        world.run(&["remove", "bar", "foo"])
+    });
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert!(ran.err.contains("removing"), "{ran:?}");
+    assert!(!ran.err.contains("the config was not saved"), "{ran:?}");
+    assert!(world.is_link("a") && world.is_link("sub/b"));
+    assert_eq!(world.config_text(), before);
+}
+
 #[cfg(unix)]
 fn while_the_link_cannot_be_deleted<T>(world: &World, name: &str, act: impl FnOnce() -> T) -> T {
     use std::os::unix::fs::PermissionsExt;

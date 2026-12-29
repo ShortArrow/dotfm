@@ -22,7 +22,7 @@ regular semver rules apply.
 
 ### Fixed
 - `dotfm remove` with several tools saves the config also when it stops
-  with an error. A tool whose links were already deleted is no longer left
+  with an error after a tool was removed. A tool whose links were already deleted is no longer left
   in `enabled`; the tool that failed stays enabled, so `remove` can be run
   again for it. When the config cannot be saved either, a warning says so
   beside the error.
