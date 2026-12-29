@@ -1147,21 +1147,91 @@ fn given_a_tool_with_script_and_no_unscript_when_remove_then_manual_cleanup_is_w
     assert_eq!(plain.err, "", "{plain:?}");
 }
 
-/// A folder that refuses deletions makes the second tool's link fail.
-#[cfg(unix)]
+/// The second tool's link cannot be deleted: on Linux and macOS its folder
+/// refuses deletions, on Windows another program holds the link open.
 #[test]
-fn given_the_second_tool_fails_when_remove_two_then_today_the_first_stays_enabled_without_links() {
-    use std::os::unix::fs::PermissionsExt;
+fn given_the_second_tool_fails_when_remove_two_then_only_the_first_is_disabled() {
     let world = World::applied(&["bar", "foo"]);
-    let locked = world.at("locked");
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
 
-    let ran = world.run(&["remove", "foo", "bar"]);
+    let ran = while_the_link_cannot_be_deleted(&world, "locked/c", || {
+        world.run(&["remove", "foo", "bar"])
+    });
 
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(ran.code, 1, "{ran:?}");
     assert!(!world.is_link("a") && !world.is_link("sub/b"));
+    assert!(world.is_link("locked/c"));
+    let config = world.config_text();
+    assert!(!config.contains("\"foo\""), "{config}");
+    assert!(config.contains("\"bar\""), "{config}");
+}
+
+/// Two failures in one run: the second tool's link cannot be deleted, and
+/// the config cannot be written.
+#[test]
+fn given_the_second_tool_fails_and_the_config_is_read_only_when_remove_two_then_both_are_told() {
+    let world = World::applied(&["bar", "foo"]);
+    let mut permissions = std::fs::metadata(world.config()).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(world.config(), permissions).unwrap();
+
+    let ran = while_the_link_cannot_be_deleted(&world, "locked/c", || {
+        world.run(&["remove", "foo", "bar"])
+    });
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert!(ran.err.contains("removing"), "{ran:?}");
+    assert!(ran.err.contains("locked"), "{ran:?}");
+    assert!(ran.err.contains("the config was not saved"), "{ran:?}");
+    assert!(ran.err.contains("config.toml"), "{ran:?}");
     assert!(world.config_text().contains("\"foo\""));
+}
+
+/// Nothing was removed, so there is nothing to save: the config, which
+/// cannot be written here, is not written and no warning is due.
+#[test]
+fn given_the_first_tool_fails_when_remove_two_then_the_config_is_not_written() {
+    let world = World::applied(&["bar", "foo"]);
+    let before = world.config_text();
+    let mut permissions = std::fs::metadata(world.config()).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(world.config(), permissions).unwrap();
+
+    let ran = while_the_link_cannot_be_deleted(&world, "locked/c", || {
+        world.run(&["remove", "bar", "foo"])
+    });
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert!(ran.err.contains("removing"), "{ran:?}");
+    assert!(!ran.err.contains("the config was not saved"), "{ran:?}");
+    assert!(world.is_link("a") && world.is_link("sub/b"));
+    assert_eq!(world.config_text(), before);
+}
+
+#[cfg(unix)]
+fn while_the_link_cannot_be_deleted<T>(world: &World, name: &str, act: impl FnOnce() -> T) -> T {
+    use std::os::unix::fs::PermissionsExt;
+    let link = world.at(name);
+    let folder = link.parent().unwrap();
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let done = act();
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    done
+}
+
+#[cfg(windows)]
+fn while_the_link_cannot_be_deleted<T>(world: &World, name: &str, act: impl FnOnce() -> T) -> T {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ_AND_WRITE: u32 = 1 | 2;
+    const THE_LINK_ITSELF: u32 = 0x0020_0000;
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(SHARE_READ_AND_WRITE)
+        .custom_flags(THE_LINK_ITSELF)
+        .open(world.at(name))
+        .unwrap();
+    let done = act();
+    drop(held);
+    done
 }
 
 #[test]
