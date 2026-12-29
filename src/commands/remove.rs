@@ -21,7 +21,15 @@ pub fn run(
     let reg = registry::load(&root)?;
     let removed = remove_each(&mut cfg, tools, &reg, &root, dry_run, icons);
     let saved = if dry_run { Ok(()) } else { cfg.save() };
-    let any_skipped = removed?;
+    let any_skipped = match removed {
+        Ok(any_skipped) => any_skipped,
+        Err(error) => {
+            if let Err(unsaved) = saved {
+                eprintln!("warning: the config was not saved: {unsaved:#}");
+            }
+            return Err(error);
+        }
+    };
     saved?;
 
     Ok(if any_skipped {

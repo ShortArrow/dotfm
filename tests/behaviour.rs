@@ -1165,6 +1165,27 @@ fn given_the_second_tool_fails_when_remove_two_then_only_the_first_is_disabled()
     assert!(config.contains("\"bar\""), "{config}");
 }
 
+/// Two failures in one run: the second tool's link cannot be deleted, and
+/// the config cannot be written.
+#[test]
+fn given_the_second_tool_fails_and_the_config_is_read_only_when_remove_two_then_both_are_told() {
+    let world = World::applied(&["bar", "foo"]);
+    let mut permissions = std::fs::metadata(world.config()).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(world.config(), permissions).unwrap();
+
+    let ran = while_the_link_cannot_be_deleted(&world, "locked/c", || {
+        world.run(&["remove", "foo", "bar"])
+    });
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert!(ran.err.contains("removing"), "{ran:?}");
+    assert!(ran.err.contains("locked"), "{ran:?}");
+    assert!(ran.err.contains("the config was not saved"), "{ran:?}");
+    assert!(ran.err.contains("config.toml"), "{ran:?}");
+    assert!(world.config_text().contains("\"foo\""));
+}
+
 #[cfg(unix)]
 fn while_the_link_cannot_be_deleted<T>(world: &World, name: &str, act: impl FnOnce() -> T) -> T {
     use std::os::unix::fs::PermissionsExt;
