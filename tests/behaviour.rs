@@ -508,9 +508,10 @@ fn config_is_a_link(world: &World) -> bool {
 }
 
 /// That the config is replaced in one step and not rewritten shows in the
-/// file's number on Linux and macOS, which changes. On Windows it shows in a
-/// second name (hard link), which keeps the old text. A write that is cut
-/// short is shown in `src/config.rs`, where the write can be made to fail.
+/// file's number on Linux and macOS, which changes. On Windows it shows to a
+/// program that had the config open and lets others replace it: that program
+/// still reads the old text. A write that is cut short is shown in
+/// `src/config.rs`, where the write can be made to fail.
 #[test]
 fn given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_left() {
     let world = World::enabled(&[]);
@@ -520,9 +521,17 @@ fn given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_
         std::fs::metadata(world.config()).unwrap().ino()
     };
     #[cfg(windows)]
-    let (before, second_name) = (world.config_text(), world.at("config.second-name"));
+    let before = world.config_text();
     #[cfg(windows)]
-    std::fs::hard_link(world.config(), &second_name).unwrap();
+    let mut held = {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SHARE_READ_WRITE_AND_DELETE: u32 = 1 | 2 | 4;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ_WRITE_AND_DELETE)
+            .open(world.config())
+            .unwrap()
+    };
 
     let ran = world.run(&["add", "foo"]);
 
@@ -538,10 +547,13 @@ fn given_a_config_when_add_then_it_is_replaced_in_one_step_and_no_other_file_is_
         );
     }
     #[cfg(windows)]
-    assert_eq!(std::fs::read_to_string(second_name).unwrap(), before);
+    {
+        let mut seen_by_the_holder = String::new();
+        std::io::Read::read_to_string(&mut held, &mut seen_by_the_holder).unwrap();
+        assert_eq!(seen_by_the_holder, before);
+    }
 }
 
-#[cfg(unix)]
 #[test]
 fn given_a_config_with_a_second_name_when_add_then_both_names_show_the_new_list() {
     let world = World::enabled(&[]);
@@ -557,22 +569,6 @@ fn given_a_config_with_a_second_name_when_add_then_both_names_show_the_new_list(
         world.config_text()
     );
     assert_eq!(beside_the_config(&world), ["config.toml"]);
-}
-
-#[cfg(windows)]
-#[test]
-fn given_a_config_with_a_second_name_when_add_on_windows_then_today_the_second_name_keeps_the_old_text()
- {
-    let world = World::enabled(&[]);
-    let before = world.config_text();
-    let second_name = world.at("config.second-name");
-    std::fs::hard_link(world.config(), &second_name).unwrap();
-
-    let ran = world.run(&["add", "foo"]);
-
-    assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(world.config_text().contains("\"foo\""));
-    assert_eq!(std::fs::read_to_string(second_name).unwrap(), before);
 }
 
 #[test]

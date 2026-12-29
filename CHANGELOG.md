@@ -34,10 +34,9 @@ regular semver rules apply.
   is still refused, and the permission bits and the owner are kept. Where
   the config cannot be replaced this way, it is written in place as before:
   its folder takes no new file, another program holds it open on Windows,
-  on Linux and macOS it has a second name (a hard link) or belongs to
+  it has a second name (a hard link), on Linux and macOS it belongs to
   another owner, or its permissions cannot be copied. What changes
-  for an existing setup: on Windows a second name (hard link) of the config
-  keeps the old text; access lists and extended attributes of the config
+  for an existing setup: access lists and extended attributes of the config
   are not carried over; the disk needs room for the old and the new config
   at once; and a run that is killed can leave the second file behind.
 - `dotfm --dry-run init` no longer writes the config. It prints the file
