@@ -19,10 +19,10 @@ pub fn run(
     let mut cfg = Config::load(&cfg_path)?;
     let root = super::util::effective_root(&cfg, dotfiles_override)?;
     let reg = registry::load(&root)?;
-    let any_skipped = remove_each(&mut cfg, tools, &reg, &root, dry_run, icons)?;
-    if !dry_run {
-        cfg.save()?;
-    }
+    let removed = remove_each(&mut cfg, tools, &reg, &root, dry_run, icons);
+    let saved = if dry_run { Ok(()) } else { cfg.save() };
+    let any_skipped = removed?;
+    saved?;
 
     Ok(if any_skipped {
         ExitCode::from(2)

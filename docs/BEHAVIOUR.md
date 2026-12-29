@@ -162,7 +162,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | R7 | enabled tool no longer in the registry | `remove bar` | disabled; told that its links cannot be found and stay on disk | none (differs today) | **D9** disabled with "not in registry anymore"; no word that the links stay; shown by `given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned` |
 | R8 | registry missing or damaged | `remove foo` | error; config untouched | `given_no_registry_when_remove_then_error_and_the_config_is_kept` | as Then |
 | R9 | tool with `script` and no `unscript` | `remove foo` | warning that manual cleanup may be needed; a tool without `script` gets no warning | `given_a_tool_with_script_and_no_unscript_when_remove_then_manual_cleanup_is_warned` | as Then |
-| R10 | two tools named, the second fails part-way | `remove foo bar` | config matches what was really removed | none (differs today) | **D10** the config is saved only at the end, so after an error `foo` stays enabled though its links are gone; shown on Linux and macOS by `given_the_second_tool_fails_when_remove_two_then_today_the_first_stays_enabled_without_links` |
+| R10 | two tools named, the second fails part-way | `remove foo bar` | config matches what was really removed: `foo` is disabled, and `bar`, whose link could not be deleted, stays enabled; exit 1 | `given_the_second_tool_fails_when_remove_two_then_only_the_first_is_disabled` | as Then |
 | R11 | `enabled = "foo"` | `remove foo` | error naming the key and the type | none (differs today) | **D2** says "not enabled: foo", exit 0; shown by `given_enabled_is_a_string_when_remove_then_today_it_says_not_enabled` |
 | R12 | a destination whose state cannot be read (for a reason other than its absence) | `remove foo` | error names the destination; it is not reported as absent | `given_a_destination_that_cannot_be_examined_when_removed_then_it_is_an_error_not_absent` (a path with a NUL character, as in P30) | as Then |
 
@@ -222,7 +222,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D10 | R10 | after an error part-way through `remove`, the config still lists a tool whose links are gone |
 | D19 | A23 | on Windows a second name (hard link) of the config keeps the old text after `init --force`, `add` or `remove` |
 | D6 | R6 | `remove` leaves a link whose source is gone, gives an untrue reason, and disables the tool anyway: on Windows always, elsewhere when the root is reached through a symlink |
 | D5 | S4 | `status` and `diff` call a link ok whose source no longer exists |
