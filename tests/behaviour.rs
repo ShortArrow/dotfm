@@ -1060,8 +1060,11 @@ fn given_a_name_that_is_not_enabled_or_unknown_when_remove_then_it_says_so_and_c
     assert!(world.is_link("a"));
 }
 
+/// The path of the dotfiles root goes through a symlink on Linux and macOS;
+/// on Windows the system's own spelling of a path differs from the one in
+/// the link, which is the same trap.
 #[test]
-fn given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_false_reason() {
+fn given_a_source_that_is_gone_when_remove_then_the_dangling_link_is_deleted() {
     let world = World::no_config();
     let root = root_behind_a_symlink(&world);
     world.write_config(&format!(
@@ -1074,16 +1077,14 @@ fn given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_fals
 
     let ran = world.run(&["remove", "foo"]);
 
-    assert_eq!(ran.code, 2, "{ran:?}");
-    assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
-    assert!(world.is_link("a"));
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(std::fs::symlink_metadata(world.at("a")).is_err());
+    assert!(!world.is_link("sub/b"));
     assert!(!world.config_text().contains("\"foo\""));
 }
 
-#[cfg(target_os = "linux")]
 #[test]
-fn given_a_source_that_is_gone_and_a_plain_root_path_when_remove_on_linux_then_the_link_is_deleted()
-{
+fn given_a_source_that_is_gone_and_a_plain_root_path_when_remove_then_the_link_is_deleted() {
     let world = World::applied(&["foo"]);
     std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
 
@@ -1092,6 +1093,44 @@ fn given_a_source_that_is_gone_and_a_plain_root_path_when_remove_on_linux_then_t
     assert_eq!(ran.code, 0, "{ran:?}");
     assert!(std::fs::symlink_metadata(world.at("a")).is_err());
     assert!(!world.config_text().contains("\"foo\""));
+}
+
+/// The user pointed the destination at a file of their own, outside the
+/// dotfiles folder, and that file is gone too. The link is still theirs.
+#[test]
+fn given_a_dangling_link_to_outside_the_dotfiles_folder_when_remove_then_it_is_kept_and_named() {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.at("a")).unwrap();
+    link_by_hand(&world.at("elsewhere-gone"), &world.at("a"));
+
+    let ran = world.run(&["remove", "foo"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
+    assert!(world.is_link("a"));
+    assert!(!world.is_link("sub/b"));
+}
+
+/// The path in the link begins with the dotfiles folder and leaves it again
+/// through a folder that does not exist, so it cannot be followed.
+#[test]
+fn given_a_dangling_link_that_leaves_the_dotfiles_folder_again_when_remove_then_it_is_kept() {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.at("a")).unwrap();
+    let out_again = world
+        .root
+        .path()
+        .join("nosuch")
+        .join("..")
+        .join("..")
+        .join("outside-gone");
+    link_by_hand(&out_again, &world.at("a"));
+
+    let ran = world.run(&["remove", "foo"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
+    assert!(world.is_link("a"));
 }
 
 #[test]

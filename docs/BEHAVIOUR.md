@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints twelve, of 209 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints twelve, of 212 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -158,7 +158,9 @@ Not applicable to this program: network (it uses none) and a second device (each
 | R3 | enabled, links never made | `remove foo` | disabled; each link is named as absent; exit 2 | `given_an_enabled_tool_never_linked_when_remove_then_it_is_disabled_and_each_link_named_absent` | as Then |
 | R4 | a destination was replaced by the user's own file | `remove foo` | that file is kept and named; the tool's other links are deleted; disabled; exit 2 | `given_a_destination_replaced_by_the_users_file_when_remove_then_the_file_is_kept_and_named` | as Then |
 | R5 | not enabled, or unknown name | `remove foo` | "not enabled" for each name; nothing changes | `given_a_name_that_is_not_enabled_or_unknown_when_remove_then_it_says_so_and_changes_nothing` | as Then |
-| R6 | source gone | `remove foo` | the dangling link is deleted | none (differs today) | **D6** on Windows always, and on Linux and macOS when the path of the dotfiles root goes through a symlink, the link is kept and the reason given is "points outside dotfiles_root", which is untrue; the tool is disabled, so nothing manages the link any more; shown by `given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_false_reason`; with a plain path on Linux the row holds, by `given_a_source_that_is_gone_and_a_plain_root_path_when_remove_on_linux_then_the_link_is_deleted` |
+| R6 | source gone | `remove foo` | the dangling link is deleted | `given_a_source_that_is_gone_when_remove_then_the_dangling_link_is_deleted` (on Linux and macOS the path of the dotfiles root goes through a symlink), `given_a_source_that_is_gone_and_a_plain_root_path_when_remove_then_the_link_is_deleted` | as Then |
+| R15 | a destination is a link the user pointed outside the dotfiles folder, and its target is gone | `remove foo` | that link is kept and named as pointing outside; the tool's other links are deleted; exit 2 | `given_a_dangling_link_to_outside_the_dotfiles_folder_when_remove_then_it_is_kept_and_named` | as Then |
+| R16 | a destination is a link whose path begins with the dotfiles folder and leaves it again through a folder that does not exist | `remove foo` | that link is kept and named as pointing outside; exit 2 | `given_a_dangling_link_that_leaves_the_dotfiles_folder_again_when_remove_then_it_is_kept` | as Then |
 | R7 | enabled tool no longer in the registry | `remove bar` | disabled; told that its links cannot be found and stay on disk | none (differs today) | **D9** disabled with "not in registry anymore"; no word that the links stay; shown by `given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned` |
 | R8 | registry missing or damaged | `remove foo` | error; config untouched | `given_no_registry_when_remove_then_error_and_the_config_is_kept` | as Then |
 | R9 | tool with `script` and no `unscript` | `remove foo` | warning that manual cleanup may be needed; a tool without `script` gets no warning | `given_a_tool_with_script_and_no_unscript_when_remove_then_manual_cleanup_is_warned` | as Then |
@@ -224,7 +226,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D6 | R6 | `remove` leaves a link whose source is gone, gives an untrue reason, and disables the tool anyway: on Windows always, elsewhere when the root is reached through a symlink |
 | D5 | S4 | `status` and `diff` call a link ok whose source no longer exists |
 | D3 | L4 | `list` says no config was found when the config exists and does not parse |
 | D16 | A7, R2 | under `--dry-run`, `add` and `remove` say "enabled" and "disabled" as if it were done |
