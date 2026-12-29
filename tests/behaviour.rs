@@ -1133,6 +1133,46 @@ fn given_a_dangling_link_that_leaves_the_dotfiles_folder_again_when_remove_then_
     assert!(world.is_link("a"));
 }
 
+/// A relative path in a link is counted from the folder the link is in, not
+/// from the folder `dotfm` was started in. Started inside the dotfiles
+/// folder, which has a folder `foo`, the path would seem to lead into it.
+#[test]
+fn given_a_dangling_relative_link_of_the_users_when_remove_inside_the_dotfiles_folder_then_it_is_kept()
+ {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.at("a")).unwrap();
+    link_by_hand(Path::new("foo/gone-of-mine"), &world.at("a"));
+
+    let ran = world.run_in(world.root.path(), &["remove", "foo"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
+    assert!(world.is_link("a"));
+}
+
+/// The user's relative link leads from its own folder into the dotfiles
+/// folder, to a file that is gone. Counted from the folder `dotfm` is
+/// started in here, the path would lead elsewhere.
+#[test]
+fn given_a_dangling_relative_link_into_the_dotfiles_folder_when_remove_then_it_is_deleted() {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.at("a")).unwrap();
+    let dotfiles_folder = world.root.path().file_name().unwrap();
+    let home_folder = world.home.path().file_name().unwrap();
+    assert_eq!(world.root.path().parent(), world.home.path().parent());
+    assert_ne!(dotfiles_folder, home_folder);
+    let into_the_dotfiles = Path::new("..")
+        .join(dotfiles_folder)
+        .join("foo")
+        .join("gone");
+    link_by_hand(&into_the_dotfiles, &world.at("a"));
+
+    let ran = world.run_in(&world.at("sub"), &["remove", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(std::fs::symlink_metadata(world.at("a")).is_err());
+}
+
 #[test]
 fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned()
 {
