@@ -1112,14 +1112,15 @@ fn given_a_dangling_link_to_outside_the_dotfiles_folder_when_remove_then_it_is_k
 }
 
 /// The path in the link begins with the dotfiles folder and leaves it again
-/// through a folder that does not exist, so it cannot be followed.
+/// through a folder that does not exist, so it cannot be followed. Windows
+/// takes the `..` out of the path without looking at the disk, so there the
+/// link simply points outside; Linux and macOS hold the row.
 #[test]
 fn given_a_dangling_link_that_leaves_the_dotfiles_folder_again_when_remove_then_it_is_kept() {
     let world = World::applied(&["foo"]);
     std::fs::remove_file(world.at("a")).unwrap();
-    let out_again = world
-        .root
-        .path()
+    let out_again = std::fs::canonicalize(world.root.path())
+        .unwrap()
         .join("nosuch")
         .join("..")
         .join("..")

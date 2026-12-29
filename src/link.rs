@@ -147,6 +147,16 @@ fn as_the_system_spells_it(path: &Path) -> Option<PathBuf> {
     }
 }
 
+/// Where the path written in the link at `link` leads: a relative path is
+/// counted from the folder the link is in, as the system does when it
+/// follows the link.
+fn from_the_folder_of(link: &Path, written: PathBuf) -> PathBuf {
+    match link.parent() {
+        Some(folder) => folder.join(written),
+        None => written,
+    }
+}
+
 /// Remove `dst` only if it is a symlink whose target is inside `dotfiles_root`.
 pub fn remove_if_ours(
     _src: &Path,
@@ -168,7 +178,8 @@ pub fn remove_if_ours(
         });
     }
 
-    let target = fs::read_link(dst).with_context(|| format!("reading link {}", dst.display()))?;
+    let written = fs::read_link(dst).with_context(|| format!("reading link {}", dst.display()))?;
+    let target = from_the_folder_of(dst, written);
     let canonical_target = as_the_system_spells_it(&target);
     let inside = match (&canonical_target, as_the_system_spells_it(dotfiles_root)) {
         (Some(target), Some(root)) => target.starts_with(root),
