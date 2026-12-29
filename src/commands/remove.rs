@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use crate::config::Config;
 use crate::link::{self, Change};
 use crate::os::{self, Os};
-use crate::registry;
+use crate::registry::{self, Registry};
 use crate::style::Icons;
 
 pub fn run(
@@ -19,8 +19,32 @@ pub fn run(
     let mut cfg = Config::load(&cfg_path)?;
     let root = super::util::effective_root(&cfg, dotfiles_override)?;
     let reg = registry::load(&root)?;
-    let current_os = Os::current();
+    let any_skipped = remove_each(&mut cfg, tools, &reg, &root, dry_run, icons)?;
+    if !dry_run {
+        cfg.save()?;
+    }
 
+    Ok(if any_skipped {
+        ExitCode::from(2)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+/// Deletes the links of each named tool and disables it in `cfg`, stopping at
+/// the first error. `cfg` then holds what was really removed, also after an
+/// error: a tool whose links could not all be deleted stays enabled.
+///
+/// Returns whether any link was left in place.
+fn remove_each(
+    cfg: &mut Config,
+    tools: &[String],
+    reg: &Registry,
+    root: &Path,
+    dry_run: bool,
+    icons: Icons,
+) -> Result<bool> {
+    let current_os = Os::current();
     let enabled = cfg.enabled();
     let mut any_skipped = false;
 
@@ -37,13 +61,13 @@ pub fn run(
 
         for link in &tool.links {
             let resolved = link
-                .resolve(&root, current_os, os::expand)
+                .resolve(root, current_os, os::expand)
                 .with_context(|| format!("resolving link for tool {t}"))?;
             let Some(items) = resolved else {
                 continue;
             };
             for item in items {
-                match link::remove_if_ours(&item.src, &item.dst, &root, dry_run)? {
+                match link::remove_if_ours(&item.src, &item.dst, root, dry_run)? {
                     Change::Removed => println!("  {}  {}", icons.removed, item.dst.display()),
                     Change::Skipped { reason } => {
                         any_skipped = true;
@@ -64,13 +88,5 @@ pub fn run(
         println!("disabled {t}");
     }
 
-    if !dry_run {
-        cfg.save()?;
-    }
-
-    Ok(if any_skipped {
-        ExitCode::from(2)
-    } else {
-        ExitCode::SUCCESS
-    })
+    Ok(any_skipped)
 }
