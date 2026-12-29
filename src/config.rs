@@ -177,13 +177,11 @@ fn replace(
     flush: impl Fn(&File) -> std::io::Result<()>,
 ) -> std::io::Result<Replaced> {
     let old = match OpenOptions::new().write(true).open(target) {
+        Ok(existing) if has_other_names(&existing)? => return Ok(Replaced::NotPossible),
         Ok(existing) => Some(existing.metadata()?),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
-    if old.as_ref().is_some_and(has_other_names) {
-        return Ok(Replaced::NotPossible);
-    }
     let _ = std::fs::remove_file(staged);
     let Ok(mut file) = create_staged(staged, old.is_some()) else {
         return Ok(Replaced::NotPossible);
@@ -220,16 +218,27 @@ fn create_staged(staged: &Path, private: bool) -> std::io::Result<File> {
 }
 
 /// Whether the file is reached by a second name (a hard link), which a
-/// replacement would leave with the old text. Not known on Windows.
+/// replacement would leave with the old text.
 #[cfg(unix)]
-fn has_other_names(old: &std::fs::Metadata) -> bool {
+fn has_other_names(old: &File) -> std::io::Result<bool> {
     use std::os::unix::fs::MetadataExt;
-    old.nlink() > 1
+    Ok(old.metadata()?.nlink() > 1)
 }
 
-#[cfg(not(unix))]
-fn has_other_names(_old: &std::fs::Metadata) -> bool {
-    false
+#[cfg(windows)]
+fn has_other_names(old: &File) -> std::io::Result<bool> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    };
+    let mut information = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: the handle is open for as long as `old` is borrowed, and
+    // `information` is a valid place for the one structure the call writes.
+    let answered = unsafe { GetFileInformationByHandle(old.as_raw_handle(), &mut information) };
+    if answered == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(information.nNumberOfLinks > 1)
 }
 
 #[cfg(unix)]

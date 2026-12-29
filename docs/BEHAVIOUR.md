@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints twelve, of 202 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints twelve, of 209 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -30,7 +30,7 @@ On Windows it prints twelve, of 202 changes tried. Four change nothing a user ca
 Eight are in functions that Windows does not compile, so the run there cannot notice them. On Linux and macOS a test fails for each, and CI runs them there:
 
 - `replace create_symlink -> Result<()> with Ok(())` in the `create_symlink` for Unix: the tests that make a link fail;
-- `replace has_other_names -> bool with true`, `with false`, and `replace > with ==`, `with <`, `with >=` in `has_other_names`: when every config counts as having a second name the tests of row A15 fail, and when none does the test of row A23 fails;
+- `replace has_other_names -> std::io::Result<bool> with Ok(true)`, `with Ok(false)`, and `replace > with ==`, `with <`, `with >=` in the `has_other_names` for Unix: when every config counts as having a second name the tests of row A15 fail, and when none does the test of row A23 fails;
 - `replace keep_owner -> std::io::Result<()> with Ok(())` and `replace == with != in keep_owner`: the test of row A22 fails.
 
 One change is printed as `TIMEOUT`, which counts as noticed: `replace += with *= in Config::disable` makes the loop endless.
@@ -47,7 +47,7 @@ The config is written in place, so that row A15 does not hold, in five cases and
 
 - its folder takes no new file, or the name of the second file (`.config.toml.tmp-<pid>`) is held by something that cannot be deleted (row A20);
 - the second file is not let into the config's place, as when another program holds the config open on Windows (row A21);
-- on Linux and macOS, the config has a second name (row A23);
+- the config has a second name (row A23);
 - on Linux and macOS, the config belongs to another owner, whom the second file cannot be given (row A24);
 - the permissions of the config cannot be copied to the second file. This case has no row and no test, because nothing here can provoke it.
 
@@ -111,7 +111,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A20 | the folder of the config takes no new file (Linux and macOS) | `add foo` | `foo` enters `enabled`, as before the config was replaced in one step | `given_a_config_folder_that_takes_no_new_file_when_add_then_the_config_is_written_as_before` (unix) | as Then; the config is written in place here, so row A15 does not hold in such a folder |
 | A21 | another program has the config open and lets others write it but not replace it (Windows) | `add foo` | `foo` enters `enabled` | `given_another_program_holds_the_config_open_when_add_then_the_tool_is_enabled` (windows) | as Then; the config is written in place here, so row A15 does not hold while it is held open |
 | A22 | the config belongs to the user; the command is run as root (Linux and macOS) | `add foo` | the config still belongs to the user | `given_the_users_config_when_add_runs_as_root_then_the_user_still_owns_it` (unix; runs only where sudo asks for no password, as in CI) | as Then |
-| A23 | the config has a second name (a hard link), as when it is hard-linked into the dotfiles repository | `add foo` | both names show the new list | none (differs today) | **D19** on Windows the second name keeps the old text, because the config is replaced by a new file; shown by `given_a_config_with_a_second_name_when_add_on_windows_then_today_the_second_name_keeps_the_old_text`; on Linux and macOS the row holds, by `given_a_config_with_a_second_name_when_add_then_both_names_show_the_new_list`, where the config is written in place, so row A15 does not hold for such a config |
+| A23 | the config has a second name (a hard link), as when it is hard-linked into the dotfiles repository | `add foo` | both names show the new list | `given_a_config_with_a_second_name_when_add_then_both_names_show_the_new_list` | as Then; the config is written in place, so row A15 does not hold for such a config |
 | A24 | the config belongs to another owner, and the user may write it (Linux and macOS) | `add foo` | `foo` enters `enabled`; the owner stays | `given_a_config_of_another_owner_that_the_user_may_write_when_add_then_the_owner_stays` (unix; runs only where sudo asks for no password, as in CI) | as Then; the config is written in place here, so row A15 does not hold for such a config |
 
 ## `apply`
@@ -224,7 +224,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D19 | A23 | on Windows a second name (hard link) of the config keeps the old text after `init --force`, `add` or `remove` |
 | D6 | R6 | `remove` leaves a link whose source is gone, gives an untrue reason, and disables the tool anyway: on Windows always, elsewhere when the root is reached through a symlink |
 | D5 | S4 | `status` and `diff` call a link ok whose source no longer exists |
 | D3 | L4 | `list` says no config was found when the config exists and does not parse |
