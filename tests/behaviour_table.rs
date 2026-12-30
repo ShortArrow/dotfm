@@ -445,13 +445,13 @@ fn given_a_row_that_holds_and_names_no_test_when_checked_then_the_row_is_reporte
 #[test]
 fn given_a_differing_row_without_a_test_that_shows_it_when_checked_then_the_row_is_reported() {
     let table = table_with(
-        "; shown by `given_enabled_is_a_string_when_status_then_today_it_says_no_tools_are_enabled`",
+        "; shown by `given_any_command_when_verbose_then_today_nothing_more_is_printed`",
         "",
     );
 
     assert_fault(
         &check(&table, &the_program()),
-        "row S7 differs but no test shows what happens today",
+        "row X6 differs but no test shows what happens today",
     );
 }
 

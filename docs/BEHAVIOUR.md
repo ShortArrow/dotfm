@@ -4,7 +4,7 @@ What a user can do with `dotfm`, in each state that changes the outcome, and wha
 Each row is one Given / When / Then.
 **Pinned** names the tests that fail if the row stops holding; a note in parentheses says where a test does not run (`unix`, `windows`) or which part of the row it covers.
 **Today** says whether the current behaviour matches Then.
-A row that differs carries an id (`D2`…), has `none (differs today)` as Pinned, and names the test that shows today's behaviour; the rows are listed again at the end.
+A row that differs carries an id (`D4`…), has `none (differs today)` as Pinned, and names the test that shows today's behaviour; the rows are listed again at the end.
 
 ## What keeps this table true
 
@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints twelve, of 223 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints twelve, of 229 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -100,7 +100,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A8 | fresh | `--dry-run add foo --apply` | previews the links of `foo`; nothing written | `dry_run_add_apply_previews_the_newly_enabled_tool` | as Then |
 | A9 | unsupported tool | `add lin` | refused, or enabled with a note that it does nothing on this OS | none (differs today) | **D7** enabled without a note; `apply` skips it, and `status` then reports its link missing with exit 1 for good; shown by `given_a_tool_not_for_this_os_when_add_then_today_it_is_enabled_without_a_note` |
 | A10 | config holds comments and unknown keys | `add bar` | comments and other keys survive | `given_a_config_with_a_comment_and_an_unknown_key_when_add_then_both_survive`, `enable_disable_preserves_format` (leading comment only) | as Then |
-| A11 | `enabled = "foo"` (a string) | `add foo` | error naming the key and the type it must have; config untouched | none (differs today) | **D2** the program panics (`enabled is array`, exit 101); shown by `given_enabled_is_a_string_when_add_then_today_the_program_panics` |
+| A11 | `enabled = "foo"` (a string) | `add foo` | error names the file and says `enabled` must be an array of strings, but it is a string; nothing is printed on stdout; exit 1; config untouched | `given_enabled_is_a_string_when_add_then_the_key_and_its_type_are_named_and_the_config_kept` | as Then |
 | A12 | no config | `add foo` | error says to run `init` | `given_no_config_when_add_then_the_error_says_to_run_init` | as Then |
 | A13 | config with a syntax error | `add foo` | error shows the line; config untouched | `given_a_config_that_does_not_parse_when_add_then_the_line_is_shown_and_the_config_kept` | as Then |
 | A14 | config without `enabled` | `add foo` | the key is created | `given_a_config_without_enabled_when_add_then_the_key_is_created` | as Then |
@@ -116,6 +116,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A24 | the config belongs to another owner, and the user may write it (Linux and macOS) | `add foo` | `foo` enters `enabled`; the owner stays | `given_a_config_of_another_owner_that_the_user_may_write_when_add_then_the_owner_stays` (unix; runs only where sudo asks for no password, as in CI) | as Then; the config is written in place here, so row A15 does not hold for such a config |
 | A25 | fresh | `--dry-run add foo --apply` | prints "would enable foo" first, then previews foo's links; no link is made; config untouched | `given_a_fresh_config_when_dry_run_add_apply_then_would_enable_comes_before_the_preview` | as Then |
 | A26 | `foo` is enabled | `--dry-run add foo bar` | says that `bar` would be enabled and that `foo` is already enabled; config untouched | `given_an_enabled_tool_when_dry_run_add_it_and_another_then_only_the_other_would_be_enabled` | as Then |
+| A27 | `enabled = ["foo", 1]`, an entry that is not a string | `add bar` | error names the file and says `enabled` must be an array of strings, but entry 2 is an integer; exit 1; config untouched | `given_enabled_holds_a_number_when_add_then_the_entry_is_named_and_the_config_kept` | as Then |
 
 ## `apply`
 
@@ -151,6 +152,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P28 | a tool whose `platforms`, and a hook whose `os`, name this OS | `apply` | the tool is linked and the hook runs; `list` adds no OS note | `given_a_tool_and_a_hook_that_name_this_os_when_apply_then_the_tool_is_linked_and_the_hook_runs` | as Then |
 | P29 | a destination written with `$HOME` where only `USERPROFILE` is set (Windows), or with `$USERPROFILE` where only `HOME` is set | `apply` | both names mean the home folder | `given_only_one_of_home_and_userprofile_is_set_when_apply_then_the_other_name_means_the_same` | as Then |
 | P30 | a destination whose state cannot be read (for a reason other than its absence) | `apply`, `--dry-run apply` | error names the destination; it is not taken for absent | `given_a_destination_that_cannot_be_examined_when_ensured_then_it_is_an_error_not_absent` (the unreadable path is one with a NUL character, which every system refuses; a folder the user may not enter is not built) | as Then |
+| P31 | `enabled = "foo"` | `apply` | the same error as A11; no link is made; exit 1 | `given_enabled_is_a_string_when_apply_then_the_key_and_its_type_are_named_and_no_link_made` | as Then |
 
 ## `remove`
 
@@ -172,7 +174,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | R10 | two tools named, the second fails part-way | `remove foo bar` | config matches what was really removed: `foo` is disabled, and `bar`, whose link could not be deleted, stays enabled; exit 1 | `given_the_second_tool_fails_when_remove_two_then_only_the_first_is_disabled` | as Then |
 | R13 | two tools named, the second fails part-way, and the config cannot be written | `remove foo bar` | the error names the link that could not be deleted, and a warning says the config was not saved and why; exit 1 | `given_the_second_tool_fails_and_the_config_is_read_only_when_remove_two_then_both_are_told` | as Then |
 | R14 | two tools named, the first fails | `remove bar foo` | error; nothing was removed, so the config is not written | `given_the_first_tool_fails_when_remove_two_then_the_config_is_not_written` | as Then |
-| R11 | `enabled = "foo"` | `remove foo` | error naming the key and the type | none (differs today) | **D2** says "not enabled: foo", exit 0; shown by `given_enabled_is_a_string_when_remove_then_today_it_says_not_enabled` |
+| R11 | `enabled = "foo"` | `remove foo` | the same error as A11; exit 1; config untouched | `given_enabled_is_a_string_when_remove_then_the_key_and_its_type_are_named` | as Then |
 | R12 | a destination whose state cannot be read (for a reason other than its absence) | `remove foo` | error names the destination; it is not reported as absent | `given_a_destination_that_cannot_be_examined_when_removed_then_it_is_an_error_not_absent` (a path with a NUL character, as in P30) | as Then |
 
 ## `status`, `list`, `diff`, `doctor`
@@ -184,9 +186,10 @@ Not applicable to this program: network (it uses none) and a second device (each
 | S3 | enabled, or occupied | `status` | each link missing / in conflict; exit 1 | `given_a_missing_link_and_an_occupied_one_when_status_then_each_is_marked_and_exit_is_1` | as Then |
 | S4 | source gone | `status`, `diff` | the link is marked gone, with the destination and the missing source named; the other link stays ok; `diff` calls nothing in sync; exit 1 | `given_a_source_that_is_gone_when_status_then_the_link_is_marked_gone_and_exit_is_1`, `given_a_source_that_is_gone_when_diff_then_the_link_is_named_and_nothing_is_called_in_sync` | as Then |
 | S11 | enabled, links never made, and one source was deleted | `status`, `diff` | that link is marked gone, not missing, as `apply` could not make it; the other link is missing; exit 1 | `given_a_source_that_is_gone_and_no_link_when_status_or_diff_then_it_is_gone_not_missing` | as Then |
+| S12 | `enabled = ["foo", 1]` | `status` | the same error as A27; exit 1 | `given_enabled_holds_a_number_when_status_then_the_entry_is_named` | as Then |
 | S5 | unsupported tool enabled | `status` | shown as not for this OS; not counted as a fault | none (differs today) | **D7** its link is reported missing, exit 1; shown by `given_an_enabled_tool_not_for_this_os_when_status_then_today_its_link_is_missing_and_exit_is_1` |
 | S6 | enabled tool no longer in the registry | `status`, `diff` | named as missing from the registry; exit 1 | `given_an_enabled_tool_gone_from_the_registry_when_status_or_diff_then_it_is_named_and_exit_is_1` | as Then |
-| S7 | `enabled = "foo"` | `status` | error naming the key and the type | none (differs today) | **D2** "no tools enabled", exit 0; shown by `given_enabled_is_a_string_when_status_then_today_it_says_no_tools_are_enabled` |
+| S7 | `enabled = "foo"` | `status` | the same error as A11; exit 1 | `given_enabled_is_a_string_when_status_then_the_key_and_its_type_are_named` | as Then |
 | S8 | config without `dotfiles_root` | `status` | error says the key is missing | none (differs today) | **D4** the error says to pass `--dotfiles` or run `init`, and `init` then refuses because the config exists; shown by `given_a_config_without_dotfiles_root_when_status_then_today_the_error_says_to_run_init` |
 | S9 | a link made by hand that reaches the source through another spelling of its path (`bar/../bar/c`; on Windows, which resolves `..` when it stores a link, `BAR\c`) | `status` | the link is ok; exit 0 | `given_a_link_made_by_hand_through_another_spelling_of_the_source_when_status_then_it_is_ok` | as Then |
 | S10 | a link made by hand whose target is a relative path that the system follows to the source | `status` | the link is ok | none (differs today) | **D18** the link is called wrong, exit 1, because the relative target is read from the folder the command runs in, not from the folder of the link; `apply` would make it again; shown by `given_a_link_made_by_hand_with_a_relative_target_when_status_then_today_it_is_called_wrong` |
@@ -196,6 +199,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | L4 | config with a syntax error | `list` | error shows the file and line; no tool is listed; exit 1 | `given_a_config_that_does_not_parse_when_list_then_the_file_and_line_are_shown` | as Then |
 | L5 | config with a syntax error | `list --dotfiles <root>` | the same error; the tools are not listed as if none were enabled; exit 1 | `given_a_config_that_does_not_parse_when_list_with_a_dotfiles_flag_then_no_tool_is_listed` | as Then |
 | L6 | config with a syntax error, cwd holds `dotfm.toml` | `list` | the same error as L4; the tools are not listed as if none were enabled; exit 1 | `given_a_config_that_does_not_parse_when_list_in_the_dotfiles_folder_then_no_tool_is_listed` | as Then |
+| L7 | `enabled = "foo"` | `list` | the same error as A11; no tool is listed; exit 1 | `given_enabled_is_a_string_when_list_then_the_key_and_its_type_are_named` | as Then |
 | F1 | applied, and every tool of the registry is enabled | `diff` | registry drift and link drift, each said to be in sync; exit 0 | `given_applied_links_when_diff_then_both_layers_are_shown_in_sync_and_exit_is_0`, `diff_reports_each_layer` (unix) | as Then |
 | F2 | occupied by a file | `diff --content` | the difference between the file and the source | `given_a_file_at_a_destination_when_diff_content_then_the_difference_to_the_source_is_shown`, `given_text_files_when_diff_content_then_nothing_is_called_binary_and_no_conflict_means_no_diff`, `diff_content_flag_shows_unified_diff` (unix) | as Then |
 | F3 | applied | `diff nosuch` | error: unknown tool | none (differs today) | **D13** prints what `diff` prints without the line that says the links are in sync, and no word about `nosuch`; exit 0; shown by `given_applied_links_when_diff_names_an_unknown_tool_then_today_nothing_is_said_about_it` |
@@ -207,6 +211,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | F9 | occupied by a binary file | `diff --content` | says the files are binary and shows no diff | `given_a_binary_file_at_a_destination_when_diff_content_then_it_says_the_diff_is_suppressed` | as Then |
 | F10 | applied | `diff --content` | says there is no file conflict to diff; exit 0 | `given_text_files_when_diff_content_then_nothing_is_called_binary_and_no_conflict_means_no_diff` | as Then |
 | F11 | occupied by a file, and the source was deleted | `diff --content` | the link is marked gone and not as a conflict; no diff is tried against the missing source; nothing on stderr; exit 1 | `given_a_source_that_is_gone_and_a_file_in_the_way_when_diff_content_then_no_diff_is_tried` | as Then |
+| F12 | `enabled = "foo"` | `diff` | the same error as A11; exit 1 | `given_enabled_is_a_string_when_diff_then_the_key_and_its_type_are_named` | as Then |
 | C1 | applied | `doctor` | home, config folder and root, one line each, all ok; on Windows also Developer Mode, on or off as the machine has it; exit 0, or 1 on Windows with Developer Mode off | `given_applied_links_when_doctor_then_the_environment_and_the_root_are_reported` (the test reads the machine's setting and expects the half that applies; it does not switch the setting) | as Then |
 | C2 | tool without a doctor script | `doctor foo` | says the tool has no doctor script | none (differs today) | **D13** prints exactly what plain `doctor` prints, with the same exit code, and no word about `foo`; shown by `given_a_tool_without_doctor_script_when_doctor_names_it_then_today_nothing_is_said_about_it` |
 | C3 | unknown tool | `doctor nosuch` | "not in registry"; exit 1 | `given_an_unknown_tool_when_doctor_names_it_then_it_says_not_in_registry_and_exit_is_1` | as Then |
@@ -217,6 +222,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | C8 | `XDG_CONFIG_HOME` names a folder that does not exist | `doctor` | that line is marked wrong, the others stay ok; exit 1 | `given_a_config_folder_that_does_not_exist_when_doctor_then_it_is_marked_and_exit_is_1` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
 | C9 | Windows; the registry query for Developer Mode fails, or answers 0 | `doctor` | Developer Mode is reported as off | `given_the_registry_answers_when_developer_mode_is_read_then_only_a_found_value_of_1_is_on` (windows; the answers are fed to the function that reads them) | as Then |
 | C10 | source gone | `doctor` | the link is marked gone, with its tool, the destination and the missing source named; exit 1 | `given_a_source_that_is_gone_when_doctor_then_the_link_is_named_with_its_tool` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
+| C11 | `enabled = "foo"` | `doctor` | the same error as A11; exit 1 | `given_enabled_is_a_string_when_doctor_then_the_key_and_its_type_are_named` | as Then |
 
 ## Command line
 
@@ -236,7 +242,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D2 | A11, R11, S7 | `enabled` of the wrong type: `add` panics; `status` and `remove` act as if nothing were enabled |
 | D9 | R7 | `remove` of a tool dropped from the registry leaves its links without saying so |
 | D8 | I6 | `init --force` empties the enabled list and leaves the links, without saying so |
 | D7 | A9, S5 | a tool not for this OS can be enabled, and `status` then fails for good |
