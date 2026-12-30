@@ -21,6 +21,12 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Under `--dry-run`, `dotfm add` and `dotfm remove` now say "would enable
+  <tool>" and "would disable <tool>", instead of saying they enabled or
+  disabled the tool as if the change had been made. Under `--dry-run`,
+  `dotfm add` no longer prints the hint to run `dotfm apply`; without
+  `--dry-run`, it still prints that hint. In both modes, exit codes and what
+  is written are unchanged.
 - `dotfm list` now shows the parse error, with the file and the line, and exits
   1 when the config has a syntax error, wherever it is run and with or without
   `--dotfiles`. Outside a dotfiles folder, only the message changes from "no
