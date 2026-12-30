@@ -124,6 +124,39 @@ fn check_parent_can_exist(dst: &Path) -> Result<()> {
     }
 }
 
+/// The path with every symlink on the way resolved. A path whose end does
+/// not exist is resolved as far as it exists, and the rest is appended, so
+/// that a file that is gone is still placed in the folder it was in.
+///
+/// `None` when the part that does not exist cannot be appended as it stands:
+/// it holds a `..`, and where that leads is not known.
+fn as_the_system_spells_it(path: &Path) -> Option<PathBuf> {
+    let mut missing = Vec::new();
+    let mut existing = path;
+    loop {
+        if let Ok(resolved) = fs::canonicalize(existing) {
+            return Some(
+                missing
+                    .iter()
+                    .rev()
+                    .fold(resolved, |so_far, name| so_far.join(name)),
+            );
+        }
+        missing.push(existing.file_name()?);
+        existing = existing.parent()?;
+    }
+}
+
+/// Where the path written in the link at `link` leads: a relative path is
+/// counted from the folder the link is in, as the system does when it
+/// follows the link.
+fn from_the_folder_of(link: &Path, written: PathBuf) -> PathBuf {
+    match link.parent() {
+        Some(folder) => folder.join(written),
+        None => written,
+    }
+}
+
 /// Remove `dst` only if it is a symlink whose target is inside `dotfiles_root`.
 pub fn remove_if_ours(
     _src: &Path,
@@ -145,17 +178,19 @@ pub fn remove_if_ours(
         });
     }
 
-    let target = fs::read_link(dst).with_context(|| format!("reading link {}", dst.display()))?;
-    let canonical_target = fs::canonicalize(&target).unwrap_or(target);
-    let canonical_root =
-        fs::canonicalize(dotfiles_root).unwrap_or_else(|_| dotfiles_root.to_path_buf());
-
-    if !canonical_target.starts_with(&canonical_root) {
+    let written = fs::read_link(dst).with_context(|| format!("reading link {}", dst.display()))?;
+    let target = from_the_folder_of(dst, written);
+    let canonical_target = as_the_system_spells_it(&target);
+    let inside = match (&canonical_target, as_the_system_spells_it(dotfiles_root)) {
+        (Some(target), Some(root)) => target.starts_with(root),
+        _ => false,
+    };
+    if !inside {
         return Ok(Change::Skipped {
             reason: format!(
                 "{} points outside dotfiles_root ({})",
                 dst.display(),
-                canonical_target.display()
+                canonical_target.unwrap_or(target).display()
             ),
         });
     }

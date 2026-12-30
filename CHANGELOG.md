@@ -21,6 +21,10 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- `dotfm remove` deletes a link whose source file is gone. On Windows
+  always, and elsewhere when the dotfiles folder is reached through a
+  symlink, it kept the link, said it "points outside dotfiles_root", and
+  disabled the tool, so nothing managed the link any more.
 - `dotfm remove` with several tools saves the config also when it stops
   with an error after a tool was removed. A tool whose links were already deleted is no longer left
   in `enabled`; the tool that failed stays enabled, so `remove` can be run

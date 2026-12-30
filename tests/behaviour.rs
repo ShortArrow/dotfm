@@ -1060,8 +1060,11 @@ fn given_a_name_that_is_not_enabled_or_unknown_when_remove_then_it_says_so_and_c
     assert!(world.is_link("a"));
 }
 
+/// The path of the dotfiles root goes through a symlink on Linux and macOS;
+/// on Windows the system's own spelling of a path differs from the one in
+/// the link, which is the same trap.
 #[test]
-fn given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_false_reason() {
+fn given_a_source_that_is_gone_when_remove_then_the_dangling_link_is_deleted() {
     let world = World::no_config();
     let root = root_behind_a_symlink(&world);
     world.write_config(&format!(
@@ -1074,16 +1077,14 @@ fn given_a_source_that_is_gone_when_remove_then_today_the_link_stays_with_a_fals
 
     let ran = world.run(&["remove", "foo"]);
 
-    assert_eq!(ran.code, 2, "{ran:?}");
-    assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
-    assert!(world.is_link("a"));
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(std::fs::symlink_metadata(world.at("a")).is_err());
+    assert!(!world.is_link("sub/b"));
     assert!(!world.config_text().contains("\"foo\""));
 }
 
-#[cfg(target_os = "linux")]
 #[test]
-fn given_a_source_that_is_gone_and_a_plain_root_path_when_remove_on_linux_then_the_link_is_deleted()
-{
+fn given_a_source_that_is_gone_and_a_plain_root_path_when_remove_then_the_link_is_deleted() {
     let world = World::applied(&["foo"]);
     std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
 
@@ -1092,6 +1093,85 @@ fn given_a_source_that_is_gone_and_a_plain_root_path_when_remove_on_linux_then_t
     assert_eq!(ran.code, 0, "{ran:?}");
     assert!(std::fs::symlink_metadata(world.at("a")).is_err());
     assert!(!world.config_text().contains("\"foo\""));
+}
+
+/// The user pointed the destination at a file of their own, outside the
+/// dotfiles folder, and that file is gone too. The link is still theirs.
+#[test]
+fn given_a_dangling_link_to_outside_the_dotfiles_folder_when_remove_then_it_is_kept_and_named() {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.at("a")).unwrap();
+    link_by_hand(&world.at("elsewhere-gone"), &world.at("a"));
+
+    let ran = world.run(&["remove", "foo"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
+    assert!(world.is_link("a"));
+    assert!(!world.is_link("sub/b"));
+}
+
+/// The path in the link begins with the dotfiles folder and leaves it again
+/// through a folder that does not exist, so it cannot be followed. Windows
+/// takes the `..` out of the path without looking at the disk, so there the
+/// link simply points outside; Linux and macOS hold the row.
+#[test]
+fn given_a_dangling_link_that_leaves_the_dotfiles_folder_again_when_remove_then_it_is_kept() {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.at("a")).unwrap();
+    let out_again = std::fs::canonicalize(world.root.path())
+        .unwrap()
+        .join("nosuch")
+        .join("..")
+        .join("..")
+        .join("outside-gone");
+    link_by_hand(&out_again, &world.at("a"));
+
+    let ran = world.run(&["remove", "foo"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
+    assert!(world.is_link("a"));
+}
+
+/// A relative path in a link is counted from the folder the link is in, not
+/// from the folder `dotfm` was started in. Started inside the dotfiles
+/// folder, which has a folder `foo`, the path would seem to lead into it.
+#[test]
+fn given_a_dangling_relative_link_of_the_users_when_remove_inside_the_dotfiles_folder_then_it_is_kept()
+ {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.at("a")).unwrap();
+    link_by_hand(Path::new("foo/gone-of-mine"), &world.at("a"));
+
+    let ran = world.run_in(world.root.path(), &["remove", "foo"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
+    assert!(world.is_link("a"));
+}
+
+/// The user's relative link leads from its own folder into the dotfiles
+/// folder, to a file that is gone. Counted from the folder `dotfm` is
+/// started in here, the path would lead elsewhere.
+#[test]
+fn given_a_dangling_relative_link_into_the_dotfiles_folder_when_remove_then_it_is_deleted() {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.at("a")).unwrap();
+    let dotfiles_folder = world.root.path().file_name().unwrap();
+    let home_folder = world.home.path().file_name().unwrap();
+    assert_eq!(world.root.path().parent(), world.home.path().parent());
+    assert_ne!(dotfiles_folder, home_folder);
+    let into_the_dotfiles = Path::new("..")
+        .join(dotfiles_folder)
+        .join("foo")
+        .join("gone");
+    link_by_hand(&into_the_dotfiles, &world.at("a"));
+
+    let ran = world.run_in(&world.at("sub"), &["remove", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(std::fs::symlink_metadata(world.at("a")).is_err());
 }
 
 #[test]
