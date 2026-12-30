@@ -4,14 +4,13 @@ use std::process::ExitCode;
 use anyhow::Result;
 
 use crate::config::Config;
+use crate::error::Error;
 use crate::os::Os;
 use crate::registry;
 use crate::style::Icons;
 
 pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
-    let cfg = Config::default_path()
-        .ok()
-        .and_then(|p| Config::load(&p).ok());
+    let cfg = config_if_there_is_one()?;
     let root = match (&cfg, dotfiles_override) {
         (_, Some(p)) => p.to_path_buf(),
         (Some(c), None) => c
@@ -45,4 +44,18 @@ pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
     }
 
     Ok(ExitCode::SUCCESS)
+}
+
+/// The config, or `None` when there is no config file: `list` then shows the
+/// tools with none marked. A config that is there and cannot be read is an
+/// error, since marks taken from it would be untrue.
+fn config_if_there_is_one() -> Result<Option<Config>> {
+    let Ok(path) = Config::default_path() else {
+        return Ok(None);
+    };
+    match Config::load(&path) {
+        Ok(cfg) => Ok(Some(cfg)),
+        Err(error) if matches!(error.downcast_ref(), Some(Error::ConfigMissing { .. })) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
