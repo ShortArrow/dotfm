@@ -5,6 +5,9 @@ pub enum Error {
     #[error("config not found at {path}. run `dotfm init` first")]
     ConfigMissing { path: PathBuf },
 
+    #[error("{path}: `enabled` must be an array of strings, but {found}")]
+    EnabledNotStrings { path: PathBuf, found: String },
+
     #[error("config already exists at {path}. use --force to overwrite")]
     ConfigExists { path: PathBuf },
 
