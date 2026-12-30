@@ -1002,7 +1002,7 @@ fn given_one_link_of_two_made_when_apply_then_the_made_one_stays_and_the_rest_is
 // ---- remove ----
 
 #[test]
-fn given_applied_links_when_dry_run_remove_then_today_it_says_disabled_as_if_done() {
+fn given_applied_links_when_dry_run_remove_then_it_says_the_tool_would_be_disabled() {
     let world = World::applied(&["foo"]);
     let before = world.config_text();
 
@@ -1010,7 +1010,8 @@ fn given_applied_links_when_dry_run_remove_then_today_it_says_disabled_as_if_don
 
     assert_eq!(ran.code, 0, "{ran:?}");
     assert_eq!(marked(&ran.out, "rm"), 2, "{ran:?}");
-    assert!(ran.out.contains("disabled foo"), "{ran:?}");
+    assert_eq!(ran.out.lines().last(), Some("would disable foo"), "{ran:?}");
+    assert!(!ran.out.contains("disabled foo"), "{ran:?}");
     assert!(world.is_link("a") && world.is_link("sub/b"));
     assert_eq!(world.config_text(), before);
 }
@@ -1805,14 +1806,43 @@ fn given_a_fresh_config_when_add_names_an_unknown_tool_and_a_known_one_then_neit
 }
 
 #[test]
-fn given_a_fresh_config_when_dry_run_add_then_today_it_says_enabled_as_if_done() {
+fn given_a_fresh_config_when_dry_run_add_then_it_says_the_tool_would_be_enabled() {
     let world = World::enabled(&[]);
     let before = world.config_text();
 
     let ran = world.run(&["--dry-run", "add", "foo"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.lines().next(), Some("enabled foo"), "{ran:?}");
+    assert_eq!(ran.out, "would enable foo\n", "{ran:?}");
+    assert_eq!(world.config_text(), before);
+}
+
+#[test]
+fn given_a_fresh_config_when_dry_run_add_apply_then_would_enable_comes_before_the_preview() {
+    let world = World::enabled(&[]);
+    let before = world.config_text();
+
+    let ran = world.run(&["--dry-run", "add", "foo", "--apply"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(ran.out.lines().next(), Some("would enable foo"), "{ran:?}");
+    assert_eq!(marked(&ran.out, "link"), 2, "{ran:?}");
+    assert!(!world.is_link("a") && !world.is_link("sub/b"));
+    assert_eq!(world.config_text(), before);
+}
+
+#[test]
+fn given_an_enabled_tool_when_dry_run_add_it_and_another_then_only_the_other_would_be_enabled() {
+    let world = World::enabled(&["foo"]);
+    let before = world.config_text();
+
+    let ran = world.run(&["--dry-run", "add", "foo", "bar"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(
+        ran.out, "would enable bar\nalready enabled: foo\n",
+        "{ran:?}"
+    );
     assert_eq!(world.config_text(), before);
 }
 

@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints twelve, of 221 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints twelve, of 223 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -96,7 +96,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A4 | fresh | `add nosuch bar` | error lists the available tools; neither is enabled | `given_a_fresh_config_when_add_names_an_unknown_tool_and_a_known_one_then_neither_is_enabled`, `add_unknown_tool_errors` (unix, one name) | as Then |
 | A5 | fresh | `add` with no name | usage error, exit 2 | `given_a_fresh_config_when_add_without_a_name_then_it_is_a_usage_error` | as Then |
 | A6 | fresh | `add foo --apply` | enabled, then its links are made | `given_a_fresh_config_when_add_apply_then_the_tool_is_enabled_and_linked` | as Then |
-| A7 | fresh | `--dry-run add foo` | says that `foo` would be enabled; config untouched | none (differs today) | **D16** prints "enabled foo" as if it were done; the config is untouched; shown by `given_a_fresh_config_when_dry_run_add_then_today_it_says_enabled_as_if_done` |
+| A7 | fresh | `--dry-run add foo` | prints only "would enable foo"; no hint to run `dotfm apply`; config untouched | `given_a_fresh_config_when_dry_run_add_then_it_says_the_tool_would_be_enabled` | as Then |
 | A8 | fresh | `--dry-run add foo --apply` | previews the links of `foo`; nothing written | `dry_run_add_apply_previews_the_newly_enabled_tool` | as Then |
 | A9 | unsupported tool | `add lin` | refused, or enabled with a note that it does nothing on this OS | none (differs today) | **D7** enabled without a note; `apply` skips it, and `status` then reports its link missing with exit 1 for good; shown by `given_a_tool_not_for_this_os_when_add_then_today_it_is_enabled_without_a_note` |
 | A10 | config holds comments and unknown keys | `add bar` | comments and other keys survive | `given_a_config_with_a_comment_and_an_unknown_key_when_add_then_both_survive`, `enable_disable_preserves_format` (leading comment only) | as Then |
@@ -114,6 +114,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | A22 | the config belongs to the user; the command is run as root (Linux and macOS) | `add foo` | the config still belongs to the user | `given_the_users_config_when_add_runs_as_root_then_the_user_still_owns_it` (unix; runs only where sudo asks for no password, as in CI) | as Then |
 | A23 | the config has a second name (a hard link), as when it is hard-linked into the dotfiles repository | `add foo` | both names show the new list | `given_a_config_with_a_second_name_when_add_then_both_names_show_the_new_list` | as Then; the config is written in place, so row A15 does not hold for such a config |
 | A24 | the config belongs to another owner, and the user may write it (Linux and macOS) | `add foo` | `foo` enters `enabled`; the owner stays | `given_a_config_of_another_owner_that_the_user_may_write_when_add_then_the_owner_stays` (unix; runs only where sudo asks for no password, as in CI) | as Then; the config is written in place here, so row A15 does not hold for such a config |
+| A25 | fresh | `--dry-run add foo --apply` | prints "would enable foo" first, then previews foo's links; no link is made; config untouched | `given_a_fresh_config_when_dry_run_add_apply_then_would_enable_comes_before_the_preview` | as Then |
+| A26 | `foo` is enabled | `--dry-run add foo bar` | says that `bar` would be enabled and that `foo` is already enabled; config untouched | `given_an_enabled_tool_when_dry_run_add_it_and_another_then_only_the_other_would_be_enabled` | as Then |
 
 ## `apply`
 
@@ -155,7 +157,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | # | Given | When | Then | Pinned | Today |
 |---|---|---|---|---|---|
 | R1 | applied | `remove foo` | its links are deleted; `foo` leaves `enabled` | `given_applied_links_when_remove_then_the_links_are_deleted_and_the_tool_is_disabled`, `init_add_apply_status_remove_flow` (unix) | as Then |
-| R2 | applied | `--dry-run remove foo` | names what would be deleted and that the tool would be disabled; links and config untouched | none (differs today) | **D16** names the links, then prints "disabled foo" as if it were done; links and config are untouched; shown by `given_applied_links_when_dry_run_remove_then_today_it_says_disabled_as_if_done` |
+| R2 | applied | `--dry-run remove foo` | names each link that would be deleted, then prints "would disable foo"; links and config untouched | `given_applied_links_when_dry_run_remove_then_it_says_the_tool_would_be_disabled` | as Then |
 | R3 | enabled, links never made | `remove foo` | disabled; each link is named as absent; exit 2 | `given_an_enabled_tool_never_linked_when_remove_then_it_is_disabled_and_each_link_named_absent` | as Then |
 | R4 | a destination was replaced by the user's own file | `remove foo` | that file is kept and named; the tool's other links are deleted; disabled; exit 2 | `given_a_destination_replaced_by_the_users_file_when_remove_then_the_file_is_kept_and_named` | as Then |
 | R5 | not enabled, or unknown name | `remove foo` | "not enabled" for each name; nothing changes | `given_a_name_that_is_not_enabled_or_unknown_when_remove_then_it_says_so_and_changes_nothing` | as Then |
@@ -234,7 +236,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D16 | A7, R2 | under `--dry-run`, `add` and `remove` say "enabled" and "disabled" as if it were done |
 | D2 | A11, R11, S7 | `enabled` of the wrong type: `add` panics; `status` and `remove` act as if nothing were enabled |
 | D9 | R7 | `remove` of a tool dropped from the registry leaves its links without saying so |
 | D8 | I6 | `init --force` empties the enabled list and leaves the links, without saying so |
