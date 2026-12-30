@@ -152,7 +152,9 @@
 ### 7.5 `dotfm status`
 
 - 各 enabled ツールを、link ごとのステータスバッジ（`ok` / `missing` /
-  `wrong` / `conflict`）と共に表示。
+  `wrong` / `conflict` / `gone`）と共に表示。
+- `gone` は、リンク元のファイルが dotfiles フォルダにもう無いことを表す。行には無くなったリンク元を書く。
+  宛先に何があっても `apply` はそのリンクを作れないので、宛先より先に調べる。
 - 全 link が `ok` なときだけ終了コード 0。
 
 ### 7.6 `dotfm list`

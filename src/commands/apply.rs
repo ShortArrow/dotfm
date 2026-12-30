@@ -172,7 +172,7 @@ fn apply_tool(
 
 /// `link::ensure` for one resolved link, refusing a source that is missing.
 fn ensure_link(item: &ResolvedLink, force: bool, dry_run: bool, relink: bool) -> Result<Change> {
-    if !item.src.exists() {
+    if item.source_is_gone() {
         anyhow::bail!("src does not exist: {}", item.src.display());
     }
     link::ensure(&item.src, &item.dst, force, dry_run, relink)

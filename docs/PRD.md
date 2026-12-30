@@ -163,7 +163,10 @@ Existing managers do not solve all of the above simultaneously:
 ### 7.5 `dotfm status`
 
 - Lists each enabled tool with a per-link state badge (`ok` / `missing` /
-  `wrong` / `conflict`).
+  `wrong` / `conflict` / `gone`).
+- `gone` means the source is no longer in the dotfiles folder; the line
+  names the missing source. It is checked before the destination, as
+  `apply` cannot make such a link whatever is there.
 - Exits zero only if all links are `ok`.
 
 ### 7.6 `dotfm list`

@@ -1349,7 +1349,7 @@ fn given_a_missing_link_and_an_occupied_one_when_status_then_each_is_marked_and_
 }
 
 /// The line that says a source is gone, as (the destination, the source).
-fn gone<'a>(out: &'a str) -> Vec<(&'a str, &'a str)> {
+fn gone(out: &str) -> Vec<(&str, &str)> {
     lines_marked(out, "gone")
         .into_iter()
         .map(|line| {
