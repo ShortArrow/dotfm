@@ -112,6 +112,14 @@ pub struct ResolvedLink {
     pub dst: PathBuf,
 }
 
+impl ResolvedLink {
+    /// Whether the source is no longer there, so that `apply` cannot make
+    /// this link whatever is at the destination.
+    pub fn source_is_gone(&self) -> bool {
+        !self.src.exists()
+    }
+}
+
 impl LinkSpec {
     /// Expand this link spec against the current OS.
     ///

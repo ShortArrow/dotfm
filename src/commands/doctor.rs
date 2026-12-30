@@ -159,6 +159,14 @@ fn check_enabled_links(
                 }
             };
             for item in resolved {
+                if item.source_is_gone() {
+                    println!(
+                        "{}",
+                        super::util::gone_line(icons, &format!("{name}: "), &item)
+                    );
+                    ok = false;
+                    continue;
+                }
                 match link::inspect(&item.src, &item.dst) {
                     Ok(LinkState::CorrectLink) => {}
                     Ok(state) => {

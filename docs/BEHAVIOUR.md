@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints twelve, of 213 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints twelve, of 217 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -35,11 +35,11 @@ Eight are in functions that Windows does not compile, so the run there cannot no
 
 One change is printed as `TIMEOUT`, which counts as noticed: `replace += with *= in Config::disable` makes the loop endless.
 
-Ten rows are held by less than the event they describe; each says so in its Pinned cell.
+Eleven rows are held by less than the event they describe; each says so in its Pinned cell.
 A15: the interrupted write is fed in as a write that fails part-way, not provoked by stopping the program.
 A22 and A24: the tests need `sudo` without a password; where that is missing they check nothing. The CI machines have it.
 C1: the exit code of `doctor` follows the machine's Developer Mode on Windows, and the test expects the half the machine has.
-C6 and C8: on a Windows machine with Developer Mode off, `doctor` exits 1 whatever else is wrong, so there only the marked lines show the row; elsewhere the exit code shows it too.
+C6, C8 and C10: on a Windows machine with Developer Mode off, `doctor` exits 1 whatever else is wrong, so there only the marked lines show the row; elsewhere the exit code shows it too.
 P25: the refusal to create a symlink is fed in as the system's error code, not provoked.
 P30 and R12: the unreadable destination is a path with a NUL character, not a folder the user may not enter.
 R16: Windows takes the `..` out of the path in a link without looking at the disk, so there the link simply points outside and the test cannot fail; Linux and macOS hold the row.
@@ -180,7 +180,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | S1 | fresh | `status` | "no tools enabled"; exit 0 | `given_a_fresh_config_when_status_then_it_says_no_tools_are_enabled` | as Then |
 | S2 | applied | `status` | every link ok; exit 0 | `given_applied_links_when_status_then_every_link_is_ok_and_exit_is_0`, `init_add_apply_status_remove_flow` (unix) | as Then |
 | S3 | enabled, or occupied | `status` | each link missing / in conflict; exit 1 | `given_a_missing_link_and_an_occupied_one_when_status_then_each_is_marked_and_exit_is_1` | as Then |
-| S4 | source gone | `status`, `diff` | the link is reported as broken | none (differs today) | **D5** both report it ok and in sync, exit 0; only `apply` says the source is missing; shown by `given_a_source_that_is_gone_when_status_or_diff_then_today_the_link_is_called_ok` |
+| S4 | source gone | `status`, `diff` | the link is marked gone, with the destination and the missing source named; the other link stays ok; `diff` calls nothing in sync; exit 1 | `given_a_source_that_is_gone_when_status_then_the_link_is_marked_gone_and_exit_is_1`, `given_a_source_that_is_gone_when_diff_then_the_link_is_named_and_nothing_is_called_in_sync` | as Then |
+| S11 | enabled, links never made, and one source was deleted | `status`, `diff` | that link is marked gone, not missing, as `apply` could not make it; the other link is missing; exit 1 | `given_a_source_that_is_gone_and_no_link_when_status_or_diff_then_it_is_gone_not_missing` | as Then |
 | S5 | unsupported tool enabled | `status` | shown as not for this OS; not counted as a fault | none (differs today) | **D7** its link is reported missing, exit 1; shown by `given_an_enabled_tool_not_for_this_os_when_status_then_today_its_link_is_missing_and_exit_is_1` |
 | S6 | enabled tool no longer in the registry | `status`, `diff` | named as missing from the registry; exit 1 | `given_an_enabled_tool_gone_from_the_registry_when_status_or_diff_then_it_is_named_and_exit_is_1` | as Then |
 | S7 | `enabled = "foo"` | `status` | error naming the key and the type | none (differs today) | **D2** "no tools enabled", exit 0; shown by `given_enabled_is_a_string_when_status_then_today_it_says_no_tools_are_enabled` |
@@ -201,6 +202,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | F8 | occupied by a file | `diff` | the conflict is named; a note says `--content` shows the difference; exit 1 | `given_a_file_at_a_destination_when_diff_then_the_conflict_is_named_and_content_is_offered` | as Then |
 | F9 | occupied by a binary file | `diff --content` | says the files are binary and shows no diff | `given_a_binary_file_at_a_destination_when_diff_content_then_it_says_the_diff_is_suppressed` | as Then |
 | F10 | applied | `diff --content` | says there is no file conflict to diff; exit 0 | `given_text_files_when_diff_content_then_nothing_is_called_binary_and_no_conflict_means_no_diff` | as Then |
+| F11 | occupied by a file, and the source was deleted | `diff --content` | the link is marked gone and not as a conflict; no diff is tried against the missing source; nothing on stderr; exit 1 | `given_a_source_that_is_gone_and_a_file_in_the_way_when_diff_content_then_no_diff_is_tried` | as Then |
 | C1 | applied | `doctor` | home, config folder and root, one line each, all ok; on Windows also Developer Mode, on or off as the machine has it; exit 0, or 1 on Windows with Developer Mode off | `given_applied_links_when_doctor_then_the_environment_and_the_root_are_reported` (the test reads the machine's setting and expects the half that applies; it does not switch the setting) | as Then |
 | C2 | tool without a doctor script | `doctor foo` | says the tool has no doctor script | none (differs today) | **D13** prints exactly what plain `doctor` prints, with the same exit code, and no word about `foo`; shown by `given_a_tool_without_doctor_script_when_doctor_names_it_then_today_nothing_is_said_about_it` |
 | C3 | unknown tool | `doctor nosuch` | "not in registry"; exit 1 | `given_an_unknown_tool_when_doctor_names_it_then_it_says_not_in_registry_and_exit_is_1` | as Then |
@@ -210,6 +212,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | C7 | fresh | `doctor` | says no tools are enabled | `given_a_fresh_config_when_doctor_then_it_says_no_tools_are_enabled` | as Then |
 | C8 | `XDG_CONFIG_HOME` names a folder that does not exist | `doctor` | that line is marked wrong, the others stay ok; exit 1 | `given_a_config_folder_that_does_not_exist_when_doctor_then_it_is_marked_and_exit_is_1` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
 | C9 | Windows; the registry query for Developer Mode fails, or answers 0 | `doctor` | Developer Mode is reported as off | `given_the_registry_answers_when_developer_mode_is_read_then_only_a_found_value_of_1_is_on` (windows; the answers are fed to the function that reads them) | as Then |
+| C10 | source gone | `doctor` | the link is marked gone, with its tool, the destination and the missing source named; exit 1 | `given_a_source_that_is_gone_when_doctor_then_the_link_is_named_with_its_tool` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
 
 ## Command line
 
@@ -229,7 +232,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D5 | S4 | `status` and `diff` call a link ok whose source no longer exists |
 | D3 | L4 | `list` says no config was found when the config exists and does not parse |
 | D16 | A7, R2 | under `--dry-run`, `add` and `remove` say "enabled" and "disabled" as if it were done |
 | D2 | A11, R11, S7 | `enabled` of the wrong type: `add` panics; `status` and `remove` act as if nothing were enabled |

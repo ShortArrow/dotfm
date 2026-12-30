@@ -152,7 +152,8 @@
 ### 7.5 `dotfm status`
 
 - 各 enabled ツールを、link ごとのステータスバッジ（`ok` / `missing` /
-  `wrong` / `conflict`）と共に表示。
+  `wrong` / `conflict` / `gone`）と共に表示。
+- `gone` はソースが dotfiles フォルダにもう存在しないことを意味する。この行には無くなったソースを書く。`apply` では宛先に何があってもそのようなリンクを作成できないため、宛先より先に調べる。
 - 全 link が `ok` なときだけ終了コード 0。
 
 ### 7.6 `dotfm list`
@@ -168,6 +169,7 @@
    現在 OS で利用可能なのに enabled にされていないツール（参考情報）。
 2. **リンクドリフト**：enabled 各ツールの各 link の状態。`WrongLink` の場合は
    `expected ↔ actual` を表示、ファイル／ディレクトリ衝突はマーク。
+   リンク元が無くなったリンクは、宛先に何があっても、無くなったリンク元とともに `gone` と表示する。
 3. **コンテンツドリフト**（`--content` 付与時）：`ExistingFile` 衝突に対し、
    ソースと宛先の unified diff を表示。バイナリは NUL バイト検出でスキップ。
 

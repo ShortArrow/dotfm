@@ -39,6 +39,11 @@ pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
                 continue;
             };
             for item in items {
+                if item.source_is_gone() {
+                    println!("{}", super::util::gone_line(icons, "", &item));
+                    any_bad = true;
+                    continue;
+                }
                 let state = link::inspect(&item.src, &item.dst)
                     .with_context(|| format!("inspecting {}", item.dst.display()))?;
                 let (badge, is_bad) = match &state {

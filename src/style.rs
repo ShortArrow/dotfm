@@ -24,6 +24,7 @@ pub struct Icons {
     pub missing: &'static str,
     pub wrong: &'static str,
     pub conflict: &'static str,
+    pub gone: &'static str,
     pub tool_header: &'static str,
     pub noop: &'static str,
     pub link: &'static str,
@@ -40,6 +41,7 @@ const PLAIN: Icons = Icons {
     missing: "missing",
     wrong: "wrong  ",
     conflict: "!!     ",
+    gone: "gone   ",
     tool_header: "==>",
     noop: "ok   ",
     link: "link ",
@@ -59,6 +61,7 @@ const NERD: Icons = Icons {
     missing: "\u{f057}  miss ", // nf-fa-times_circle
     wrong: "\u{f071}  wrong",   // nf-fa-warning
     conflict: "\u{f05e}  conf", // nf-fa-ban
+    gone: "\u{f127}  gone",     // nf-fa-chain_broken
     tool_header: "\u{f0da}",    // nf-fa-caret_right
     noop: "\u{f058}  ok  ",     // check_circle
     link: "\u{f0c1}  link",     // nf-fa-link

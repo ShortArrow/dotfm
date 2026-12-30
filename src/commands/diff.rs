@@ -4,8 +4,9 @@
 //!
 //! 1. **Registry drift** — tools registered in `dotfm.toml` but not in
 //!    `enabled`, or in `enabled` but missing from the registry.
-//! 2. **Link drift** — per-link state for each enabled tool (missing /
-//!    wrong / conflict / ok).
+//! 2. **Link drift** — per-link state for each enabled tool (gone /
+//!    missing / wrong / conflict / ok). A source that is gone is looked at
+//!    before the destination, as `apply` does.
 //! 3. **Content drift** — when a destination is a regular file that differs
 //!    from its source, print a unified diff (only with `--content`).
 //!
@@ -106,6 +107,11 @@ pub fn run(
                 .with_context(|| format!("resolving link for {name}"))?;
             let Some(items) = resolved else { continue };
             for item in items {
+                if item.source_is_gone() {
+                    tool_output.push(super::util::gone_line(icons, "", &item));
+                    tool_drift = true;
+                    continue;
+                }
                 let state = link::inspect(&item.src, &item.dst)
                     .with_context(|| format!("inspecting {}", item.dst.display()))?;
                 match state {

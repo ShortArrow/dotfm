@@ -163,7 +163,10 @@ Existing managers do not solve all of the above simultaneously:
 ### 7.5 `dotfm status`
 
 - Lists each enabled tool with a per-link state badge (`ok` / `missing` /
-  `wrong` / `conflict`).
+  `wrong` / `conflict` / `gone`).
+- `gone` means the source is no longer in the dotfiles folder; the line
+  names the missing source. It is checked before the destination, as
+  `apply` cannot make such a link whatever is there.
 - Exits zero only if all links are `ok`.
 
 ### 7.6 `dotfm list`
@@ -179,6 +182,8 @@ Three drift layers, printed in order:
    tools available on this OS but not in `enabled` (informational).
 2. **Link drift**: per-link state for each enabled tool. Reports
    `expected ↔ actual` for `WrongLink`, marks file/directory `conflict`s.
+   A link whose source is gone is marked `gone` with the missing source,
+   whatever is at the destination.
 3. **Content drift** (with `--content`): for each `ExistingFile` conflict,
    prints a unified diff between the source file and the destination.
    Binary files are detected via NUL-byte heuristic and skipped.

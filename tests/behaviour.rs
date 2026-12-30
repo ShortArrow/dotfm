@@ -1348,21 +1348,93 @@ fn given_a_missing_link_and_an_occupied_one_when_status_then_each_is_marked_and_
     assert_eq!(marked(&ran.out, "missing"), 1, "{ran:?}");
 }
 
+/// The line that says a source is gone, as (the destination, the source).
+fn gone(out: &str) -> Vec<(&str, &str)> {
+    lines_marked(out, "gone")
+        .into_iter()
+        .map(|line| {
+            line.trim_end_matches(')')
+                .split_once(" (source is missing: ")
+                .unwrap_or_else(|| panic!("no source named in {line:?}"))
+        })
+        .collect()
+}
+
 #[test]
-fn given_a_source_that_is_gone_when_status_or_diff_then_today_the_link_is_called_ok() {
+fn given_a_source_that_is_gone_when_status_then_the_link_is_marked_gone_and_exit_is_1() {
     let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
+
+    let ran = world.run(&["status"]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    let gone = gone(&ran.out);
+    assert_eq!(gone.len(), 1, "{ran:?}");
+    assert!(gone[0].0.ends_with("/a"), "{ran:?}");
+    assert!(gone[0].1.ends_with("foo/a"), "{ran:?}");
+    assert_eq!(marked(&ran.out, "ok"), 1, "{ran:?}");
+}
+
+#[test]
+fn given_a_source_that_is_gone_when_diff_then_the_link_is_named_and_nothing_is_called_in_sync() {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
+
+    let ran = world.run(&["diff"]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    let gone = gone(&ran.out);
+    assert_eq!(gone.len(), 1, "{ran:?}");
+    assert!(gone[0].0.ends_with("/a"), "{ran:?}");
+    assert!(gone[0].1.ends_with("foo/a"), "{ran:?}");
+    assert!(!ran.out.contains("in sync"), "{ran:?}");
+}
+
+#[test]
+fn given_a_source_that_is_gone_when_doctor_then_the_link_is_named_with_its_tool() {
+    let world = World::applied(&["foo"]);
+    std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
+
+    let ran = world.run(&["doctor"]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    let gone = gone(&ran.out);
+    assert_eq!(gone.len(), 1, "{ran:?}");
+    assert!(gone[0].0.contains("foo:"), "{ran:?}");
+    assert!(gone[0].0.ends_with("/a"), "{ran:?}");
+    assert!(gone[0].1.ends_with("foo/a"), "{ran:?}");
+}
+
+#[test]
+fn given_a_source_that_is_gone_and_no_link_when_status_or_diff_then_it_is_gone_not_missing() {
+    let world = World::enabled(&["foo"]);
     std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
 
     let status = world.run(&["status"]);
     let diff = world.run(&["diff"]);
 
-    assert_eq!(status.code, 0, "{status:?}");
-    assert_eq!(marked(&status.out, "ok"), 2, "{status:?}");
-    assert_eq!(diff.code, 0, "{diff:?}");
-    assert!(diff.out.contains("all enabled links in sync"), "{diff:?}");
-    let apply = world.run(&["apply"]);
-    assert_eq!(apply.code, 1, "{apply:?}");
-    assert!(apply.err.contains("src does not exist"), "{apply:?}");
+    for ran in [&status, &diff] {
+        assert_eq!(ran.code, 1, "{ran:?}");
+        assert_eq!(gone(&ran.out).len(), 1, "{ran:?}");
+        let missing = lines_marked(&ran.out, "missing");
+        assert_eq!(missing.len(), 1, "{ran:?}");
+        assert!(missing[0].ends_with("/sub/b"), "{ran:?}");
+    }
+}
+
+#[test]
+fn given_a_source_that_is_gone_and_a_file_in_the_way_when_diff_content_then_no_diff_is_tried() {
+    let world = World::enabled(&["foo"]);
+    std::fs::write(world.at("a"), "mine\n").unwrap();
+    std::fs::remove_file(world.root.path().join("foo/a")).unwrap();
+
+    let ran = world.run(&["diff", "--content"]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert_eq!(gone(&ran.out).len(), 1, "{ran:?}");
+    assert_eq!(marked(&ran.out, "!!"), 0, "{ran:?}");
+    assert!(ran.out.contains("no file conflicts to diff"), "{ran:?}");
+    assert_eq!(ran.err, "", "{ran:?}");
 }
 
 #[test]

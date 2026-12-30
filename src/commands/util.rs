@@ -4,7 +4,8 @@ use anyhow::Result;
 
 use crate::config::Config;
 use crate::error::Error;
-use crate::registry::Registry;
+use crate::registry::{Registry, ResolvedLink};
+use crate::style::Icons;
 
 /// Resolve dotfiles root: `--dotfiles` flag wins over `config.toml`.
 pub fn effective_root(cfg: &Config, override_: Option<&Path>) -> Result<PathBuf> {
@@ -27,4 +28,15 @@ pub fn sorted_keys(reg: &Registry) -> String {
         .map(|s| s.as_str())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// The line `status`, `diff` and `doctor` print for a link whose source is
+/// gone; `owner` is what `doctor` puts before the destination (`foo: `).
+pub fn gone_line(icons: Icons, owner: &str, link: &ResolvedLink) -> String {
+    format!(
+        "  {}  {owner}{} (source is missing: {})",
+        icons.gone,
+        link.dst.display(),
+        link.src.display()
+    )
 }

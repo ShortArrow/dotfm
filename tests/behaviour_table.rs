@@ -525,10 +525,10 @@ fn given_a_differing_row_missing_from_the_final_list_when_checked_then_its_id_is
 
 #[test]
 fn given_a_final_list_naming_other_rows_than_carry_the_id_when_checked_then_both_are_reported() {
-    let table = table_with("| D5 | S4 |", "| D5 | S3 |");
+    let table = table_with("| D14 | X6 |", "| D14 | X5 |");
 
     assert_fault(
         &check(&table, &the_program()),
-        "D5: the final list names {\"S3\"}, the rows carrying it are {\"S4\"}",
+        "D14: the final list names {\"X5\"}, the rows carrying it are {\"X6\"}",
     );
 }
