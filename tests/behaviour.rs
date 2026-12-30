@@ -1538,14 +1538,43 @@ fn given_no_config_outside_a_dotfiles_folder_when_list_then_the_error_names_the_
 }
 
 #[test]
-fn given_a_config_that_does_not_parse_when_list_then_today_it_says_no_config_was_found() {
+fn given_a_config_that_does_not_parse_when_list_then_the_file_and_line_are_shown() {
     let world = World::no_config();
     world.write_config("enabled = [\n");
 
     let ran = world.run(&["list"]);
 
     assert_eq!(ran.code, 1, "{ran:?}");
-    assert!(ran.err.contains("no config found"), "{ran:?}");
+    assert_eq!(ran.out, "", "{ran:?}");
+    assert!(ran.err.contains("config.toml"), "{ran:?}");
+    assert!(ran.err.contains("line 1"), "{ran:?}");
+    assert!(!ran.err.contains("no config found"), "{ran:?}");
+}
+
+#[test]
+fn given_a_config_that_does_not_parse_when_list_in_the_dotfiles_folder_then_no_tool_is_listed() {
+    let world = World::no_config();
+    world.write_config("enabled = [\n");
+
+    let ran = world.run_in(world.root.path(), &["list"]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert_eq!(ran.out, "", "{ran:?}");
+    assert!(ran.err.contains("config.toml"), "{ran:?}");
+    assert!(ran.err.contains("line 1"), "{ran:?}");
+}
+
+#[test]
+fn given_a_config_that_does_not_parse_when_list_with_a_dotfiles_flag_then_no_tool_is_listed() {
+    let world = World::no_config();
+    world.write_config("enabled = [\n");
+
+    let ran = world.run(&["list", "--dotfiles", &world.root_arg()]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert_eq!(ran.out, "", "{ran:?}");
+    assert!(ran.err.contains("config.toml"), "{ran:?}");
+    assert!(ran.err.contains("line 1"), "{ran:?}");
 }
 
 #[test]

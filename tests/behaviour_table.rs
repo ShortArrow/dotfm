@@ -512,15 +512,15 @@ fn given_a_row_id_used_twice_when_checked_then_the_id_is_reported() {
 
 #[test]
 fn given_a_differing_row_missing_from_the_final_list_when_checked_then_its_id_is_reported() {
-    let table = table_with("**D3** says", "**D99** says");
+    let table = table_with("**D14** nothing", "**D99** nothing");
 
     let faults = check(&table, &the_program());
 
     assert_fault(
         &faults,
-        "D99 marks row(s) {\"L4\"} but is not in the final list",
+        "D99 marks row(s) {\"X6\"} but is not in the final list",
     );
-    assert_fault(&faults, "D3 is in the final list but marks no row");
+    assert_fault(&faults, "D14 is in the final list but marks no row");
 }
 
 #[test]
