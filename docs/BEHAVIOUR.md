@@ -35,11 +35,11 @@ Eight are in functions that Windows does not compile, so the run there cannot no
 
 One change is printed as `TIMEOUT`, which counts as noticed: `replace += with *= in Config::disable` makes the loop endless.
 
-Ten rows are held by less than the event they describe; each says so in its Pinned cell.
+Eleven rows are held by less than the event they describe; each says so in its Pinned cell.
 A15: the interrupted write is fed in as a write that fails part-way, not provoked by stopping the program.
 A22 and A24: the tests need `sudo` without a password; where that is missing they check nothing. The CI machines have it.
 C1: the exit code of `doctor` follows the machine's Developer Mode on Windows, and the test expects the half the machine has.
-C6 and C8: on a Windows machine with Developer Mode off, `doctor` exits 1 whatever else is wrong, so there only the marked lines show the row; elsewhere the exit code shows it too.
+C6, C8 and C10: on a Windows machine with Developer Mode off, `doctor` exits 1 whatever else is wrong, so there only the marked lines show the row; elsewhere the exit code shows it too.
 P25: the refusal to create a symlink is fed in as the system's error code, not provoked.
 P30 and R12: the unreadable destination is a path with a NUL character, not a folder the user may not enter.
 R16: Windows takes the `..` out of the path in a link without looking at the disk, so there the link simply points outside and the test cannot fail; Linux and macOS hold the row.
@@ -212,7 +212,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | C7 | fresh | `doctor` | says no tools are enabled | `given_a_fresh_config_when_doctor_then_it_says_no_tools_are_enabled` | as Then |
 | C8 | `XDG_CONFIG_HOME` names a folder that does not exist | `doctor` | that line is marked wrong, the others stay ok; exit 1 | `given_a_config_folder_that_does_not_exist_when_doctor_then_it_is_marked_and_exit_is_1` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
 | C9 | Windows; the registry query for Developer Mode fails, or answers 0 | `doctor` | Developer Mode is reported as off | `given_the_registry_answers_when_developer_mode_is_read_then_only_a_found_value_of_1_is_on` (windows; the answers are fed to the function that reads them) | as Then |
-| C10 | source gone | `doctor` | the link is marked gone, with its tool, the destination and the missing source named; exit 1 | `given_a_source_that_is_gone_when_doctor_then_the_link_is_named_with_its_tool` | as Then |
+| C10 | source gone | `doctor` | the link is marked gone, with its tool, the destination and the missing source named; exit 1 | `given_a_source_that_is_gone_when_doctor_then_the_link_is_named_with_its_tool` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
 
 ## Command line
 

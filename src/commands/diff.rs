@@ -4,8 +4,9 @@
 //!
 //! 1. **Registry drift** — tools registered in `dotfm.toml` but not in
 //!    `enabled`, or in `enabled` but missing from the registry.
-//! 2. **Link drift** — per-link state for each enabled tool (missing /
-//!    wrong / conflict / ok).
+//! 2. **Link drift** — per-link state for each enabled tool (gone /
+//!    missing / wrong / conflict / ok). A source that is gone is looked at
+//!    before the destination, as `apply` does.
 //! 3. **Content drift** — when a destination is a regular file that differs
 //!    from its source, print a unified diff (only with `--content`).
 //!

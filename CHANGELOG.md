@@ -25,7 +25,10 @@ regular semver rules apply.
   its source file is no longer in the dotfiles folder, name the missing
   source, and exit 1. They called such a link ok and in sync, and only
   `dotfm apply` said the source was missing. A script that reads the exit
-  code of `status` or `diff` now sees 1 in that case.
+  code of `status`, `diff` or `doctor` now sees 1 in that case. The source
+  is looked at first, as `apply` does: a link that was never made, or a
+  destination with a file in the way, is also marked `gone` and not
+  `missing` or `!!` until the source is back.
 - `dotfm remove` deletes a link whose source file is gone. On Windows
   always, and elsewhere when the dotfiles folder is reached through a
   symlink, it kept the link, said it "points outside dotfiles_root", and
