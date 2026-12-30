@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints twelve, of 217 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints twelve, of 221 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -191,7 +191,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | L1 | any config | `list` | every tool with an enabled mark, its description, and an OS note | `given_a_config_when_list_then_each_tool_has_its_mark_description_and_os_note` | as Then |
 | L2 | no config, cwd holds `dotfm.toml` | `list` | the tools, none marked | `given_no_config_in_the_dotfiles_folder_when_list_then_the_tools_are_shown_unmarked` | as Then |
 | L3 | no config, elsewhere | `list` | error says how to point at a root | `given_no_config_outside_a_dotfiles_folder_when_list_then_the_error_names_the_dotfiles_flag` | as Then |
-| L4 | config with a syntax error | `list` | error shows the file and line | none (differs today) | **D3** says "no config found", which is untrue; shown by `given_a_config_that_does_not_parse_when_list_then_today_it_says_no_config_was_found` |
+| L4 | config with a syntax error | `list` | error shows the file and line; no tool is listed; exit 1 | `given_a_config_that_does_not_parse_when_list_then_the_file_and_line_are_shown` | as Then |
+| L5 | config with a syntax error | `list --dotfiles <root>` | the same error; the tools are not listed as if none were enabled; exit 1 | `given_a_config_that_does_not_parse_when_list_with_a_dotfiles_flag_then_no_tool_is_listed` | as Then |
 | F1 | applied, and every tool of the registry is enabled | `diff` | registry drift and link drift, each said to be in sync; exit 0 | `given_applied_links_when_diff_then_both_layers_are_shown_in_sync_and_exit_is_0`, `diff_reports_each_layer` (unix) | as Then |
 | F2 | occupied by a file | `diff --content` | the difference between the file and the source | `given_a_file_at_a_destination_when_diff_content_then_the_difference_to_the_source_is_shown`, `given_text_files_when_diff_content_then_nothing_is_called_binary_and_no_conflict_means_no_diff`, `diff_content_flag_shows_unified_diff` (unix) | as Then |
 | F3 | applied | `diff nosuch` | error: unknown tool | none (differs today) | **D13** prints what `diff` prints without the line that says the links are in sync, and no word about `nosuch`; exit 0; shown by `given_applied_links_when_diff_names_an_unknown_tool_then_today_nothing_is_said_about_it` |
@@ -232,7 +233,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D3 | L4 | `list` says no config was found when the config exists and does not parse |
 | D16 | A7, R2 | under `--dry-run`, `add` and `remove` say "enabled" and "disabled" as if it were done |
 | D2 | A11, R11, S7 | `enabled` of the wrong type: `add` panics; `status` and `remove` act as if nothing were enabled |
 | D9 | R7 | `remove` of a tool dropped from the registry leaves its links without saying so |
