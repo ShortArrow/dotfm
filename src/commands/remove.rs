@@ -98,7 +98,8 @@ fn remove_each(
         }
 
         cfg.disable(t);
-        println!("disabled {t}");
+        let disabled = if dry_run { "would disable" } else { "disabled" };
+        println!("{disabled} {t}");
     }
 
     Ok(any_skipped)

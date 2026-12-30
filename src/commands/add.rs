@@ -46,8 +46,9 @@ pub fn run(
         cfg.save()?;
     }
 
+    let enabled = if dry_run { "would enable" } else { "enabled" };
     for t in &added {
-        println!("enabled {t}");
+        println!("{enabled} {t}");
     }
     for t in &skipped {
         println!("already enabled: {t}");
@@ -67,7 +68,7 @@ pub fn run(
         );
     }
 
-    if !added.is_empty() {
+    if !added.is_empty() && !dry_run {
         println!("run `dotfm apply` to create symlinks.");
     }
     Ok(ExitCode::SUCCESS)
