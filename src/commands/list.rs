@@ -47,7 +47,7 @@ pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
 }
 
 /// The config, or `None` when there is no config file: `list` then shows the
-/// tools with none marked. A config that is there and cannot be read is an
+/// tools with none marked. A config that is there and cannot be loaded is an
 /// error, since marks taken from it would be untrue.
 fn config_if_there_is_one() -> Result<Option<Config>> {
     let Ok(path) = Config::default_path() else {
