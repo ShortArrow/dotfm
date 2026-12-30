@@ -22,8 +22,9 @@ regular semver rules apply.
 
 ### Fixed
 - `dotfm list` shows the parse error, with the file and the line, when the
-  config exists and cannot be read. It said "no config found", or with
-  `--dotfiles` listed the tools as if none were enabled.
+  config has a syntax error. It said "no config found"; the exit code stays
+  1. `dotfm list --dotfiles <root>` listed the tools as if none were
+  enabled and exited 0; it now prints the same error and exits 1.
 - `dotfm status`, `dotfm diff` and `dotfm doctor` mark a link `gone` when
   its source file is no longer in the dotfiles folder, name the missing
   source, and exit 1. They called such a link ok and in sync, and only
