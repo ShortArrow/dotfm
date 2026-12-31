@@ -3957,3 +3957,25 @@ fn given_a_link_made_at_a_destination_that_ends_in_a_slash_when_remove_then_it_i
         "c from dotfiles"
     );
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn given_hard_links_and_other_letter_case_when_apply_force_then_only_the_named_file_is_moved() {
+    let world = World::enabled(&["bar"]);
+    change_the_destination_of_bar(&world, "$HOME/locked/C");
+    std::fs::create_dir(world.at("locked")).unwrap();
+    std::fs::write(world.at("locked/c"), "mine").unwrap();
+    let others = ["a", "b", "d", "e", "f", "x", "y", "z"];
+    for other in others {
+        std::fs::hard_link(world.at("locked/c"), world.at("locked").join(other)).unwrap();
+    }
+
+    let ran = world.run(&["apply", "--force"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(world.is_link("locked/c"), "{ran:?}");
+    assert!(world.at("locked/c.bak").exists(), "{ran:?}");
+    for other in others {
+        assert!(!world.is_link(&format!("locked/{other}")), "{other}");
+    }
+}
