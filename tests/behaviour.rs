@@ -542,24 +542,91 @@ fn given_a_fresh_config_when_add_apply_then_the_tool_is_enabled_and_linked() {
     assert!(world.is_link("a") && world.is_link("sub/b"));
 }
 
+const NOTE_FOR_ELSEWHERE: &str =
+    "note: `elsewhere` is not for this OS; `dotfm apply` skips it here.";
+
 #[test]
-fn given_a_tool_not_for_this_os_when_add_then_today_it_is_enabled_without_a_note() {
+fn given_a_tool_not_for_this_os_when_add_then_it_is_enabled_with_a_note_and_no_apply_hint() {
     let world = World::enabled(&[]);
 
     let ran = world.run(&["add", "elsewhere"]);
+    let again = world.run(&["add", "elsewhere"]);
 
-    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!((ran.code, again.code), (0, 0), "{ran:?} {again:?}");
     assert!(world.config_text().contains("\"elsewhere\""));
     assert_eq!(
         ran.out.lines().collect::<Vec<_>>(),
-        ["enabled elsewhere", "run `dotfm apply` to create symlinks."]
+        ["enabled elsewhere", NOTE_FOR_ELSEWHERE]
     );
-    let apply = world.run(&["apply"]);
-    let status = world.run(&["status"]);
-    assert_eq!(marked(&apply.out, "skip"), 1, "{apply:?}");
+    assert_eq!(
+        again.out.lines().collect::<Vec<_>>(),
+        ["already enabled: elsewhere", NOTE_FOR_ELSEWHERE]
+    );
+}
+
+#[test]
+fn given_a_tool_not_for_this_os_and_one_that_is_when_add_both_then_only_the_first_gets_a_note() {
+    let world = World::enabled(&[]);
+
+    let ran = world.run(&["add", "elsewhere", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(world.config_text().contains("\"elsewhere\""));
+    assert!(world.config_text().contains("\"foo\""));
+    assert_eq!(
+        ran.out.lines().collect::<Vec<_>>(),
+        [
+            "enabled elsewhere",
+            "enabled foo",
+            NOTE_FOR_ELSEWHERE,
+            "run `dotfm apply` to create symlinks."
+        ]
+    );
+}
+
+#[test]
+fn given_a_tool_not_for_this_os_when_add_names_it_twice_then_the_note_is_printed_once() {
+    let world = World::enabled(&[]);
+
+    let ran = world.run(&["add", "elsewhere", "elsewhere"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(world.config_text().matches("\"elsewhere\"").count(), 1);
+    let notes = ran.out.lines().filter(|l| *l == NOTE_FOR_ELSEWHERE).count();
+    assert_eq!(notes, 1, "{ran:?}");
+}
+
+#[test]
+fn given_a_tool_not_for_this_os_when_dry_run_add_then_the_note_is_printed_and_the_config_kept() {
+    let world = World::enabled(&[]);
+    let before = world.config_text();
+
+    let ran = world.run(&["--dry-run", "add", "elsewhere"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(
+        ran.out.lines().collect::<Vec<_>>(),
+        ["would enable elsewhere", NOTE_FOR_ELSEWHERE]
+    );
+    assert_eq!(world.config_text(), before);
+}
+
+#[test]
+fn given_a_tool_not_for_this_os_when_add_apply_then_only_apply_says_it_is_skipped() {
+    let world = World::enabled(&[]);
+
+    let ran = world.run(&["add", "elsewhere", "--apply"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(world.config_text().contains("\"elsewhere\""));
+    let lines: Vec<&str> = ran.out.lines().collect();
+    assert_eq!(lines.len(), 2, "{ran:?}");
+    assert_eq!(lines[0], "enabled elsewhere");
+    assert!(
+        lines[1].starts_with("skip elsewhere (no support for"),
+        "{ran:?}"
+    );
     assert!(!world.is_link("e"));
-    assert_eq!(status.code, 1, "{status:?}");
-    assert_eq!(marked(&status.out, "missing"), 1, "{status:?}");
 }
 
 fn world_where_enabled_is(value: &str) -> World {
@@ -1713,15 +1780,130 @@ fn given_a_source_that_is_gone_and_a_file_in_the_way_when_diff_content_then_no_d
     assert_eq!(ran.err, "", "{ran:?}");
 }
 
-#[test]
-fn given_an_enabled_tool_not_for_this_os_when_status_then_today_its_link_is_missing_and_exit_is_1()
-{
+fn world_where_elsewhere_was_applied_and_is_no_longer_for_this_os() -> World {
     let world = World::enabled(&["elsewhere"]);
+    let registry = world.root.path().join("dotfm.toml");
+    let for_every_os = REGISTRY.replace("platforms = [\"nowhere\"]\n", "");
+    assert_ne!(for_every_os, REGISTRY);
+    std::fs::write(&registry, for_every_os).unwrap();
+    let ran = world.run(&["apply"]);
+    assert!(world.is_link("e"), "{ran:?}");
+    std::fs::write(&registry, REGISTRY).unwrap();
+    world
+}
+
+fn worlds_where_elsewhere_is_enabled() -> [World; 4] {
+    let never_linked = World::enabled(&["elsewhere"]);
+
+    let no_destination_here = World::enabled(&["elsewhere"]);
+    let registry = REGISTRY.replace(
+        "dst.windows = \"$HOME/e\"\ndst.linux = \"$HOME/e\"",
+        "dst = {}",
+    );
+    assert_ne!(registry, REGISTRY);
+    std::fs::write(no_destination_here.root.path().join("dotfm.toml"), registry).unwrap();
+
+    let file_in_the_way = World::enabled(&["elsewhere"]);
+    std::fs::write(file_in_the_way.at("e"), "mine").unwrap();
+
+    let link_on_disk = world_where_elsewhere_was_applied_and_is_no_longer_for_this_os();
+
+    [
+        never_linked,
+        no_destination_here,
+        file_in_the_way,
+        link_on_disk,
+    ]
+}
+
+#[test]
+fn given_an_enabled_tool_not_for_this_os_when_status_then_it_says_so_and_exit_is_0() {
+    for world in worlds_where_elsewhere_is_enabled() {
+        let ran = world.run(&["status"]);
+
+        assert_eq!(ran.code, 0, "{ran:?}");
+        let lines: Vec<&str> = ran.out.lines().collect();
+        assert_eq!(lines.len(), 2, "{ran:?}");
+        assert_eq!(lines[0], "elsewhere:");
+        assert_eq!(marked(lines[1], "skip"), 1, "{ran:?}");
+        assert!(lines[1].ends_with("  not for this OS"), "{ran:?}");
+    }
+}
+
+#[test]
+fn given_a_tool_not_for_this_os_and_a_missing_link_when_status_then_only_the_link_counts() {
+    let world = World::enabled(&["bar", "elsewhere"]);
 
     let ran = world.run(&["status"]);
 
     assert_eq!(ran.code, 1, "{ran:?}");
-    assert_eq!(marked(&ran.out, "missing"), 1, "{ran:?}");
+    let missing = lines_marked(&ran.out, "missing");
+    assert_eq!(missing.len(), 1, "{ran:?}");
+    assert!(missing[0].ends_with("/locked/c"), "{ran:?}");
+    assert_eq!(marked(&ran.out, "skip"), 1, "{ran:?}");
+}
+
+#[test]
+fn given_an_enabled_tool_not_for_this_os_when_doctor_then_it_says_so_and_it_is_no_fault() {
+    let healthy = match developer_mode_of_this_machine() {
+        Some(false) => 1,
+        Some(true) | None => 0,
+    };
+    for world in worlds_where_elsewhere_is_enabled() {
+        let ran = world.run(&["doctor"]);
+
+        assert_eq!(ran.code, healthy, "{ran:?}");
+        let skipped = lines_marked(&ran.out, "skip");
+        assert_eq!(skipped.len(), 1, "{ran:?}");
+        assert!(
+            skipped[0].ends_with("  elsewhere: not for this OS"),
+            "{ran:?}"
+        );
+        assert_eq!(marked(&ran.out, "missing"), 0, "{ran:?}");
+        assert_eq!(marked(&ran.out, "!!"), 0, "{ran:?}");
+    }
+}
+
+#[test]
+fn given_an_applied_tool_no_longer_for_this_os_when_remove_then_its_link_is_deleted() {
+    let world = world_where_elsewhere_was_applied_and_is_no_longer_for_this_os();
+
+    let ran = world.run(&["remove", "elsewhere"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(!world.is_link("e"));
+    assert!(!world.config_text().contains("\"elsewhere\""));
+}
+
+#[test]
+fn given_a_tool_not_for_this_os_when_doctor_all_or_named_then_today_its_script_runs() {
+    let world = World::enabled(&["sick"]);
+    let registry = REGISTRY.replace(
+        "[tools.sick]\n",
+        "[tools.sick]\nplatforms = [\"nowhere\"]\n",
+    );
+    assert_ne!(registry, REGISTRY);
+    std::fs::write(world.root.path().join("dotfm.toml"), registry).unwrap();
+
+    let all = world.run(&["doctor", "--all"]);
+    let named = world.run(&["doctor", "sick"]);
+
+    for ran in [all, named] {
+        assert_eq!(ran.code, 2, "{ran:?}");
+        assert!(ran.out.contains("sick: not for this OS"), "{ran:?}");
+        assert!(ran.out.contains("sick doctor reported issues"), "{ran:?}");
+    }
+}
+
+#[test]
+fn given_only_a_tool_not_for_this_os_when_diff_then_today_its_links_are_called_in_sync() {
+    let world = World::enabled(&["elsewhere"]);
+
+    let ran = world.run(&["diff"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(ran.out.contains("all enabled links in sync"), "{ran:?}");
+    assert!(!ran.out.contains("elsewhere"), "{ran:?}");
 }
 
 #[test]
