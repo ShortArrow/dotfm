@@ -306,21 +306,151 @@ fn given_a_config_when_init_then_it_is_kept_and_force_is_named() {
     assert_eq!(world.config_text(), before);
 }
 
+const FORCE_EMPTIED_THE_LIST: [&str; 3] = [
+    "The enabled list is now empty; it held bar foo.",
+    "Any links made for bar foo stay on disk; dotfm no longer manages them.",
+    "To enable bar foo again, run `dotfm add bar foo`; this works only if the dotfiles folder's registry has every tool named.",
+];
+const FORCE_WOULD_EMPTY_THE_LIST: [&str; 3] = [
+    "The enabled list would be empty; it held bar foo.",
+    "Any links made for bar foo would stay on disk; dotfm would no longer manage them.",
+    "To enable bar foo again, run `dotfm add bar foo`; this works only if the dotfiles folder's registry has every tool named.",
+];
+const FORCE_OVER_AN_UNREADABLE_CONFIG: [&str; 2] = [
+    "The old config could not be read, so dotfm cannot say which tools were enabled.",
+    "Links made earlier stay on disk.",
+];
+const FORCE_WOULD_REPLACE_AN_UNREADABLE_CONFIG: [&str; 2] = [
+    "The old config could not be read, so dotfm cannot say which tools were enabled.",
+    "Links made earlier would stay on disk.",
+];
+
+fn world_with_two_tools_enabled_and_one_applied() -> World {
+    let world = World::enabled(&["bar", "foo"]);
+    let ran = world.run(&["apply", "foo"]);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    world
+}
+
 #[test]
-fn given_an_applied_tool_when_init_force_then_today_the_list_is_emptied_and_nothing_is_said() {
-    let world = World::applied(&["foo"]);
+fn given_enabled_tools_when_init_force_then_the_tools_are_named_and_their_links_said_to_stay() {
+    let world = world_with_two_tools_enabled_and_one_applied();
 
     let ran = world.run(&["init", "--force", "--dotfiles", &world.root_arg()]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(!world.config_text().contains("\"foo\""));
-    assert!(world.is_link("a"));
+    assert_eq!(ran.err, "");
     let lines: Vec<&str> = ran.out.lines().collect();
-    assert_eq!(lines.len(), 3, "{ran:?}");
+    assert_eq!(lines.len(), 6, "{ran:?}");
     assert!(lines[0].starts_with("created "), "{ran:?}");
     assert!(lines[1].starts_with("  dotfiles_root = "), "{ran:?}");
     assert!(lines[2].starts_with("run `dotfm add"), "{ran:?}");
+    assert_eq!(lines[3..], FORCE_EMPTIED_THE_LIST);
+    assert!(world.config_text().contains("enabled = []"));
+    assert!(world.is_link("a") && world.is_link("sub/b"));
+
+    let added = world.run(&["add", "bar", "foo"]);
+
+    assert_eq!(added.code, 0, "{added:?}");
+    assert!(world.config_text().contains("\"bar\""));
+    assert!(world.config_text().contains("\"foo\""));
+}
+
+#[test]
+fn given_enabled_tools_when_dry_run_init_force_then_the_tools_are_named_and_nothing_changes() {
+    let world = world_with_two_tools_enabled_and_one_applied();
+    let before = world.config_text();
+
+    let ran = world.run(&[
+        "--dry-run",
+        "init",
+        "--force",
+        "--dotfiles",
+        &world.root_arg(),
+    ]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
     assert_eq!(ran.err, "");
+    let lines: Vec<&str> = ran.out.lines().collect();
+    assert_eq!(lines.len(), 5, "{ran:?}");
+    assert!(lines[0].starts_with("would replace "), "{ran:?}");
+    assert!(lines[1].starts_with("  dotfiles_root = "), "{ran:?}");
+    assert_eq!(lines[2..], FORCE_WOULD_EMPTY_THE_LIST);
+    assert_eq!(world.config_text(), before);
+    assert!(world.is_link("a") && world.is_link("sub/b"));
+}
+
+#[test]
+fn given_an_empty_enabled_list_when_init_force_then_nothing_is_said_about_tools_or_links() {
+    let world = World::enabled(&[]);
+    world.write_config(&format!("# mine\n{}", world.config_text()));
+
+    let ran = world.run(&["init", "--force", "--dotfiles", &world.root_arg()]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(ran.err, "");
+    let lines: Vec<&str> = ran.out.lines().collect();
+    assert_eq!(lines.len(), 3, "{ran:?}");
+    assert!(lines[2].starts_with("run `dotfm add"), "{ran:?}");
+    assert!(world.config_text().contains("enabled = []"));
+    assert!(!world.config_text().contains("# mine"));
+}
+
+#[test]
+fn given_no_config_when_init_force_then_only_the_usual_lines_are_printed() {
+    let world = World::no_config();
+    let root = world.root_arg();
+
+    let planned = world.run(&["--dry-run", "init", "--force", "--dotfiles", &root]);
+    let planned_without = world.run(&["--dry-run", "init", "--dotfiles", &root]);
+
+    assert_eq!(planned.code, 0, "{planned:?}");
+    assert_eq!(planned.err, "");
+    assert_eq!(planned.out.lines().count(), 2, "{planned:?}");
+    assert_eq!(planned.out, planned_without.out);
+    assert!(!world.config().exists());
+
+    let ran = world.run(&["init", "--force", "--dotfiles", &root]);
+    let written = world.config_text();
+    std::fs::remove_file(world.config()).unwrap();
+    let ran_without = world.run(&["init", "--dotfiles", &root]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(ran.err, "");
+    assert_eq!(ran.out.lines().count(), 3, "{ran:?}");
+    assert_eq!(ran.out, ran_without.out);
+    assert_eq!(written, world.config_text());
+}
+
+#[test]
+fn given_a_config_that_cannot_be_read_when_init_force_then_it_says_so_and_that_links_stay() {
+    let world = World::applied(&["foo"]);
+    world.write_config("enabled = [\n");
+    let unreadable = world.config_text();
+
+    let planned = world.run(&[
+        "--dry-run",
+        "init",
+        "--force",
+        "--dotfiles",
+        &world.root_arg(),
+    ]);
+
+    assert_eq!(planned.code, 0, "{planned:?}");
+    let lines: Vec<&str> = planned.out.lines().collect();
+    assert_eq!(lines.len(), 4, "{planned:?}");
+    assert_eq!(lines[2..], FORCE_WOULD_REPLACE_AN_UNREADABLE_CONFIG);
+    assert_eq!(world.config_text(), unreadable);
+
+    let ran = world.run(&["init", "--force", "--dotfiles", &world.root_arg()]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(ran.err, "");
+    let lines: Vec<&str> = ran.out.lines().collect();
+    assert_eq!(lines.len(), 5, "{ran:?}");
+    assert_eq!(lines[3..], FORCE_OVER_AN_UNREADABLE_CONFIG);
+    assert!(world.config_text().contains("enabled = []"));
+    assert!(world.is_link("a") && world.is_link("sub/b"));
 }
 
 #[test]

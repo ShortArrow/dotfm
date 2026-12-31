@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints twelve, of 230 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints twelve, of 237 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -79,12 +79,15 @@ Not applicable to this program: network (it uses none) and a second device (each
 | I3 | no config, cwd has no `dotfm.toml` | `init` | error says to pass `--dotfiles` or to run from the dotfiles folder | none (differs today) | **D4** the error says "run `dotfm init` first", which is the command just run; shown by `given_no_config_outside_a_dotfiles_folder_when_init_then_today_the_error_says_to_run_init` |
 | I4 | no config | `init --dotfiles <dir without dotfm.toml>` | error names the folder; nothing is written | `given_a_folder_without_registry_when_init_dotfiles_then_the_folder_is_named_and_nothing_written` | as Then |
 | I5 | config exists | `init` | error; config untouched; `--force` is named | `given_a_config_when_init_then_it_is_kept_and_force_is_named` | as Then |
-| I6 | enabled or applied | `init --force` | config is replaced; the user is told that the enabled list is emptied and that existing links stay on disk unmanaged | none (differs today) | **D8** the list is emptied and the links stay, with no word about either; shown by `given_an_applied_tool_when_init_force_then_today_the_list_is_emptied_and_nothing_is_said` |
+| I6 | enabled with two tools, one applied | `init --force` | config is replaced with an empty enabled list; prints which tools the list held, that any links made for them stay on disk unmanaged, and the command that puts them back in the list; the links stay on disk; that command enables them again; exit 0 | `given_enabled_tools_when_init_force_then_the_tools_are_named_and_their_links_said_to_stay` | as Then |
 | I7 | no config | `--dry-run init` | prints what would be created; no file is written | `given_no_config_when_dry_run_init_then_no_config_is_written` | as Then |
-| I8 | enabled | `--dry-run init --force` | prints what would be replaced; config untouched | `given_enabled_tools_when_dry_run_init_force_then_the_enabled_list_is_kept` | as Then |
+| I8 | enabled | `--dry-run init --force` | prints what would be replaced; config untouched; prints which tools the list holds and that any links made for them would stay on disk unmanaged | `given_enabled_tools_when_dry_run_init_force_then_the_enabled_list_is_kept`, `given_enabled_tools_when_dry_run_init_force_then_the_tools_are_named_and_nothing_changes` | as Then |
 | I9 | config with a syntax error | `init` | error says the file exists and how to replace it | `given_a_config_that_does_not_parse_when_init_then_the_error_says_it_exists_and_names_force` | as Then |
 | I10 | the config is a symlink to a file kept elsewhere | `init --force` | the link stays a link; the file it points to is replaced | `given_a_config_reached_through_a_link_when_init_force_then_the_link_stays_and_its_file_is_replaced` | as Then |
 | I11 | the config is a symlink to a file that does not exist | `init` | the file is created where the link points; the link stays | `given_a_config_link_whose_file_is_gone_when_init_then_the_file_is_made_where_the_link_points` | as Then |
+| I12 | config with an empty enabled list and a comment line | `init --force` | config is replaced (the comment is gone); nothing is printed about tools or links; exit 0 | `given_an_empty_enabled_list_when_init_force_then_nothing_is_said_about_tools_or_links` | as Then |
+| I13 | config that cannot be read (a syntax error), links on disk | `init --force`, and `--dry-run init --force` | config is replaced (or, in the dry run, kept); prints that the old config could not be read so the tools that were enabled cannot be named, and that links made earlier stay on disk; exit 0 | `given_a_config_that_cannot_be_read_when_init_force_then_it_says_so_and_that_links_stay` | as Then |
+| I14 | no config | `init --force`, and `--dry-run init --force` | the same lines as without --force; nothing is printed about tools or links; exit 0 | `given_no_config_when_init_force_then_only_the_usual_lines_are_printed` | as Then |
 
 ## `add`
 
@@ -246,7 +249,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D8 | I6 | `init --force` empties the enabled list and leaves the links, without saying so |
 | D7 | A9, S5 | a tool not for this OS can be enabled, and `status` then fails for good |
 | D4 | I3, S8 | the error tells the user to run `init` when `init` is what failed or cannot help |
 | D15 | P5 | `apply` with an unknown name says "not enabled", where `add` says the tool is unknown and lists the tools |

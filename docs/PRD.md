@@ -113,6 +113,15 @@ Existing managers do not solve all of the above simultaneously:
 - Records `dotfiles_root` from `--dotfiles <path>` flag or from the current
   working directory if it looks like a dotfiles repo (contains `dotfm.toml`).
 - Writes a starter file with empty `enabled = []`.
+- When `dotfm init --force` replaces an existing config whose non-empty
+  `enabled` list holds tools, it says that the list is now empty, names the
+  tools it held, says that any links made for them stay on disk unmanaged, and
+  explains that running `dotfm add <tool>...` puts them back in the enabled
+  list, provided each tool is in the dotfiles folder's registry. With
+  `--dry-run`, it says what would happen and leaves the config untouched. When
+  the old list is empty, it prints nothing more about tools or links. If the
+  old config file could not be read, it says that the tools cannot be named and
+  that links made earlier stay on disk. Exit codes do not change.
 
 ### 7.2 `dotfm add <tool>...`
 
