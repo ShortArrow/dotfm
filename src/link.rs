@@ -257,24 +257,20 @@ fn entry_in(folder: &Path, name: &OsStr) -> PathBuf {
 
 #[cfg(unix)]
 fn name_on_disk(path: &Path) -> Option<OsString> {
-    use std::os::unix::fs::{DirEntryExt, MetadataExt};
-
     let written = path.file_name()?;
     let folder = path.parent()?;
-    let listed: Vec<fs::DirEntry> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .collect();
-    if listed.iter().any(|entry| entry.file_name() == written) {
+    if fs::symlink_metadata(entry_in(folder, written)).is_err() {
         return Some(written.to_os_string());
     }
-    let number = fs::symlink_metadata(entry_in(folder, written)).map(|meta| meta.ino());
-    let stored = listed
-        .iter()
-        .find(|entry| number.as_ref().is_ok_and(|number| entry.ino() == *number))
-        .map(fs::DirEntry::file_name);
-    stored.or_else(|| Some(written.to_os_string()))
+    let listed = || {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        entries.map(|entry| entry.file_name())
+    };
+    let without_case = |name: &OsStr| name.to_string_lossy().to_lowercase();
+    listed()
+        .find(|name| name == written)
+        .or_else(|| listed().find(|name| without_case(name) == without_case(written)))
+        .or_else(|| Some(written.to_os_string()))
 }
 
 #[cfg(windows)]

@@ -3979,3 +3979,21 @@ fn given_hard_links_and_other_letter_case_when_apply_force_then_only_the_named_f
         assert!(!world.is_link(&format!("locked/{other}")), "{other}");
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn given_a_file_whose_name_differs_only_in_letter_case_when_apply_force_then_it_is_not_touched() {
+    let world = World::enabled(&["bar"]);
+    change_the_destination_of_bar(&world, "$HOME/locked/C");
+    std::fs::create_dir(world.at("locked")).unwrap();
+    std::fs::write(world.at("locked/c"), "mine").unwrap();
+
+    let ran = world.run(&["apply", "--force"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(world.is_link("locked/C"), "{ran:?}");
+    assert_eq!(
+        std::fs::read_to_string(world.at("locked/c")).unwrap(),
+        "mine"
+    );
+}

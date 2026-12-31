@@ -140,18 +140,21 @@ Existing managers do not solve all of the above simultaneously:
 ### 7.3 `dotfm remove <tool>...`
 
 - For each tool: finds its declared links in `dotfm.toml`, removes each
-  symlink if and only if it still points inside `dotfiles_root` (safety: never
-  delete a link the user has retargeted).
-- On Windows, every broken relative link whose folder is reached through a
-  symlink or junction is kept and reported as a broken link that may point
-  outside `dotfiles_root`, whether or not its path contains `..`, because
-  Windows may count `..` differently through a symlink and a junction, and
-  dotfm does not try to tell. This does not apply when it is reported as the
-  source itself or as a nearby link with the same target. Any other broken
-  relative link is counted from the folder containing the link and is
-  deleted only when the resulting place is inside `dotfiles_root`; otherwise
-  it is kept and reported as pointing outside. A destination that is the
-  source itself is never deleted, even when the source is itself a link.
+  symlink only when it still points inside `dotfiles_root` and none of the
+  exceptions in the next item applies (safety: never delete a link the user
+  has retargeted).
+- A link is first checked on every OS, for working and broken links alike and
+  whatever folder contains it. If it is the source itself or a nearby link with
+  the same written target, it is kept and reported as such. On Windows, every
+  other broken relative link whose folder is reached through a symlink or
+  junction is kept and reported as a broken link that may point outside
+  `dotfiles_root`, whether or not its path contains `..`, because Windows may
+  count `..` differently through a symlink and a junction, and dotfm does not
+  try to tell. Any other broken relative link is counted from the folder
+  containing the link and is deleted only when the resulting place is inside
+  `dotfiles_root`; otherwise it is kept and reported as pointing outside. A
+  destination that is the source itself is never deleted, even when the source
+  is itself a link.
 - Removes the tool from `enabled` in `config.toml`.
 - If a tool is listed as `script = ...` (legacy delegation) with no
   corresponding `unscript`, prints a warning that manual cleanup may be
@@ -182,6 +185,33 @@ Existing managers do not solve all of the above simultaneously:
   them for `apply`, `status`, `diff` and `doctor`. For `remove`, this
   applies only while the link works. Broken relative links are handled by
   the rules in section 7.3.
+- When the file or folder at the destination is the very one the source opens
+  (the source itself, or what a source link leads to), and the destination
+  opens, dotfm treats it as correct: `status`, `diff`, and `doctor` report no
+  fault; `apply` leaves it, also with `--force` and `--relink`. A source link
+  that does not lead to the same file from the folder of the destination,
+  whether it is broken there or leads to another file, is reported as wrong,
+  and `apply` refuses it with the error in the next item. A hard link to the
+  source is not the same file here; it is a conflict like any other file.
+  `--relink` also leaves a correct link that the source is reached through.
+- When replacing the destination would take away the source (for example, the
+  folder there contains the source, or the path to the source goes through the
+  link there), `apply` stops that tool with an error naming the destination and
+  source, and that destination stays as it was. Other tools are still applied;
+  the exit code is 1. This is normally found before any link of the tool is
+  changed, and `--dry-run` reports it. When this is found before any change, no
+  link of that tool is made. In some cases it is found only after the old link
+  or folder has been moved aside; it is then moved back. In other cases it is
+  found only after an earlier link of the same tool has been made; links already
+  made stay. `--dry-run` does not report these cases.
+- A destination is the entry its path names, however it is written: with a
+  slash at its end, with `..`, on Windows with a short name, and in other
+  letter case where the system ignores letter case. This holds for `apply`,
+  `status`, `diff`, `doctor` and `remove`. When something moved aside is moved
+  back, it keeps the name it had. The name written in `dotfm.toml` is used
+  instead when a folder can be entered but not listed on any system. On macOS,
+  it is also used when the two names differ beyond letter case, such as in
+  accent storage.
 - Before changing anything, every link of the tool is inspected. If any
   link would abort (missing source, occupied destination, occupied `.bak`
   path, a parent folder that cannot be created because a file is in its
