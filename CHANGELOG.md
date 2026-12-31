@@ -21,6 +21,12 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- When `dotfm remove` found an enabled tool missing from the registry, it
+  printed only "not in registry anymore" and did not say it deletes no link for
+  the tool. It now says it cannot tell which links belonged to the tool and
+  does not touch those links in this step, says "would disable" under `--dry-run`,
+  and the real run prints "disabled <tool>" as for any other tool. This case
+  does not change the exit code.
 - A config with an `enabled` key that is not an array of strings is now
   rejected by `add`, `apply`, `remove`, `status`, `diff`, `doctor` and
   `list`. The error names the file, says `enabled` must be an array of

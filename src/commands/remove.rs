@@ -66,9 +66,14 @@ fn remove_each(
             println!("not enabled: {t}");
             continue;
         }
+        let disabled = if dry_run { "would disable" } else { "disabled" };
         let Some(tool) = reg.tools.get(t) else {
             println!("not in registry anymore: {t}");
+            println!(
+                "the registry in use has no entry for {t}; dotfm cannot tell which links are {t}'s and deletes no link for it; links made for it earlier are not touched by this step."
+            );
             cfg.disable(t);
+            println!("{disabled} {t}");
             continue;
         };
 
@@ -98,7 +103,6 @@ fn remove_each(
         }
 
         cfg.disable(t);
-        let disabled = if dry_run { "would disable" } else { "disabled" };
         println!("{disabled} {t}");
     }
 
