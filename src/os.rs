@@ -61,6 +61,14 @@ pub fn expand(path: &str) -> Result<PathBuf> {
     Ok(PathBuf::from(out))
 }
 
+pub fn home_folders() -> Vec<PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .collect()
+}
+
 fn home_dir_string() -> Option<String> {
     std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))

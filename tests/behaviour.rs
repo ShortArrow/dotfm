@@ -4006,9 +4006,10 @@ fn world_whose_destination_folder_leads_to_another_dotfiles_folder() -> World {
     world
 }
 
-fn assert_the_error_says_the_destination_is_in_the_dotfiles_folder(ran: &Ran) {
+fn assert_the_error_says_it_is_in_the_dotfiles_folder(ran: &Ran, destination: &str) {
     assert_eq!(ran.code, 1, "{ran:?}");
-    assert!(ran.err.contains("is in the dotfiles folder"), "{ran:?}");
+    let named = format!("{destination} is in the dotfiles folder");
+    assert!(ran.err.contains(&named), "{ran:?}");
     assert!(!ran.err.contains("--force"), "{ran:?}");
 }
 
@@ -4025,7 +4026,7 @@ fn given_the_destination_is_another_dotfiles_file_when_apply_force_then_error_an
     ] {
         let ran = world.run(args);
 
-        assert_the_error_says_the_destination_is_in_the_dotfiles_folder(&ran);
+        assert_the_error_says_it_is_in_the_dotfiles_folder(&ran, "/locked/c");
         assert_eq!(
             std::fs::read_to_string(other.join("c")).unwrap(),
             "another file"
@@ -4048,7 +4049,7 @@ fn given_the_destination_is_another_dotfiles_link_when_apply_then_error_and_it_i
     ] {
         let ran = world.run(args);
 
-        assert_the_error_says_the_destination_is_in_the_dotfiles_folder(&ran);
+        assert_the_error_says_it_is_in_the_dotfiles_folder(&ran, "/locked/c");
         assert_eq!(
             std::fs::read_link(other.join("c")).unwrap(),
             Path::new("d"),
@@ -4087,7 +4088,7 @@ fn given_a_tool_that_links_a_folder_and_another_file_into_it_when_apply_force_th
 
     let ran = world.run(&["apply", "--force"]);
 
-    assert_the_error_says_the_destination_is_in_the_dotfiles_folder(&ran);
+    assert_the_error_says_it_is_in_the_dotfiles_folder(&ran, "/locked/c");
     assert!(world.is_link("locked"), "{ran:?}");
     assert_eq!(
         std::fs::read_to_string(other.join("c")).unwrap(),
@@ -4124,4 +4125,150 @@ fn given_the_home_folder_is_the_dotfiles_folder_when_apply_force_then_the_file_i
         std::fs::read_to_string(world.at("locked/c")).unwrap(),
         "c from dotfiles"
     );
+}
+
+#[test]
+fn given_the_home_folder_is_a_link_to_the_dotfiles_folder_when_apply_force_then_it_is_backed_up() {
+    let world = World::enabled(&["bar"]);
+    let old = world.root.path().join("locked");
+    std::fs::create_dir(&old).unwrap();
+    std::fs::write(old.join("c"), "old").unwrap();
+    let me = world.at("me");
+    link_folder_by_hand(world.root.path(), &me);
+    let me = me.display().to_string();
+
+    let ran = world.run_env(
+        &["apply", "--force"],
+        &[("HOME", Some(&me)), ("USERPROFILE", Some(&me))],
+    );
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(marked(&ran.out, "bak"), 1, "{ran:?}");
+    assert_eq!(
+        std::fs::read_to_string(old.join("c")).unwrap(),
+        "c from dotfiles"
+    );
+}
+
+#[test]
+fn given_a_link_apply_made_in_a_linked_dotfiles_folder_when_its_source_moves_then_it_is_updated() {
+    let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
+    let first = world.run(&["apply"]);
+    assert_eq!(first.code, 0, "{first:?}");
+    let bar = world.root.path().join("bar");
+    std::fs::rename(bar.join("c"), bar.join("d")).unwrap();
+    std::fs::write(
+        world.root.path().join("dotfm.toml"),
+        REGISTRY.replace("bar/c", "bar/d"),
+    )
+    .unwrap();
+
+    let ran = world.run(&["apply"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(marked(&ran.out, "upd"), 1, "{ran:?}");
+    assert_eq!(
+        std::fs::read_to_string(world.at("locked/c")).unwrap(),
+        "c from dotfiles"
+    );
+}
+
+/// Windows counts the `..` in a link from the junction as written, not from
+/// the folder the junction leads to.
+#[cfg(windows)]
+#[test]
+fn given_a_link_in_a_junction_leads_to_another_dotfiles_file_when_apply_force_then_it_is_kept() {
+    let world = World::enabled(&["bar"]);
+    let dots = world.at("dots");
+    let deep = world.at("deep").join("er").join("bar");
+    for folder in [&deep, &dots.join("other"), &dots.join("bar")] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(dots.join("other/c"), "another file").unwrap();
+    std::fs::write(dots.join("bar/c"), "c from dotfiles").unwrap();
+    std::fs::write(
+        dots.join("dotfm.toml"),
+        REGISTRY.replace("$HOME/locked/c", "$HOME/j/x/c"),
+    )
+    .unwrap();
+    junction(&deep, &world.at("j"));
+    link_folder_by_hand(Path::new(r"..\dots\other"), &deep.join("x"));
+    assert_eq!(
+        std::fs::read_to_string(world.at("j/x/c")).unwrap(),
+        "another file"
+    );
+    let root = dots.display().to_string();
+
+    let ran = world.run(&["--dotfiles", &root, "apply", "--force"]);
+
+    assert_the_error_says_it_is_in_the_dotfiles_folder(&ran, "/j/x/c");
+    assert_eq!(std::fs::read_dir(dots.join("other")).unwrap().count(), 1);
+}
+
+#[test]
+fn given_a_link_apply_made_in_a_linked_dotfiles_folder_when_apply_relink_then_it_is_made_again() {
+    let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
+    let first = world.run(&["apply"]);
+    assert_eq!(first.code, 0, "{first:?}");
+
+    let ran = world.run(&["apply", "--relink"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(marked(&ran.out, "upd"), 1, "{ran:?}");
+    assert_eq!(
+        std::fs::read_to_string(world.at("locked/c")).unwrap(),
+        "c from dotfiles"
+    );
+}
+
+#[test]
+fn given_the_dotfiles_folder_got_another_name_when_apply_then_its_own_link_in_it_is_updated() {
+    let world = World::enabled(&["bar"]);
+    for (file, text) in [("dotfm.toml", REGISTRY), ("bar/c", "c from dotfiles")] {
+        let path = world.at("before").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    std::fs::create_dir(world.at("before/other")).unwrap();
+    link_folder_by_hand(&world.at("before/other"), &world.at("locked"));
+    let before = world.at("before").display().to_string();
+    let first = world.run(&["--dotfiles", &before, "apply"]);
+    assert_eq!(first.code, 0, "{first:?}");
+    std::fs::rename(world.at("before"), world.at("after")).unwrap();
+    #[cfg(windows)]
+    std::fs::remove_dir(world.at("locked")).unwrap();
+    #[cfg(unix)]
+    std::fs::remove_file(world.at("locked")).unwrap();
+    link_folder_by_hand(&world.at("after/other"), &world.at("locked"));
+    let after = world.at("after").display().to_string();
+
+    let ran = world.run(&["--dotfiles", &after, "apply"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(marked(&ran.out, "upd"), 1, "{ran:?}");
+    assert_eq!(
+        std::fs::read_to_string(world.at("locked/c")).unwrap(),
+        "c from dotfiles"
+    );
+}
+
+#[test]
+fn given_userprofile_is_a_link_to_the_dotfiles_folder_when_apply_force_then_it_is_backed_up() {
+    let world = World::enabled(&["bar"]);
+    std::fs::write(
+        world.root.path().join("dotfm.toml"),
+        REGISTRY.replace("$HOME/locked/c", "$USERPROFILE/locked/c"),
+    )
+    .unwrap();
+    let old = world.root.path().join("locked");
+    std::fs::create_dir(&old).unwrap();
+    std::fs::write(old.join("c"), "old").unwrap();
+    let me = world.at("me");
+    link_folder_by_hand(world.root.path(), &me);
+    let me = me.display().to_string();
+
+    let ran = world.run_env(&["apply", "--force"], &[("USERPROFILE", Some(&me))]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(marked(&ran.out, "bak"), 1, "{ran:?}");
 }

@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 
 use crate::config::Config;
 use crate::error::Error;
-use crate::link::{self, Change};
+use crate::link::{self, Change, Places};
 use crate::os::{self, Os};
 use crate::registry::{self, ResolvedLink, Tool};
 use crate::style::Icons;
@@ -107,9 +107,14 @@ fn apply_tool(
         items.extend(resolved.into_iter().flatten());
     }
 
+    let homes = os::home_folders();
+    let places = Places {
+        dotfiles_root: root,
+        homes: &homes,
+    };
     let blocked: Vec<String> = items
         .iter()
-        .filter_map(|item| ensure_link(item, opts.force, true, opts.relink).err())
+        .filter_map(|item| ensure_link(item, places, opts.force, true, opts.relink).err())
         .map(|e| format!("{e:#}"))
         .collect();
     if !blocked.is_empty() {
@@ -121,7 +126,7 @@ fn apply_tool(
     }
 
     for item in &items {
-        let change = ensure_link(item, opts.force, opts.dry_run, opts.relink)?;
+        let change = ensure_link(item, places, opts.force, opts.dry_run, opts.relink)?;
         let badge = match change {
             Change::Noop => icons.noop,
             Change::Created => icons.link,
@@ -171,11 +176,17 @@ fn apply_tool(
 }
 
 /// `link::ensure` for one resolved link, refusing a source that is missing.
-fn ensure_link(item: &ResolvedLink, force: bool, dry_run: bool, relink: bool) -> Result<Change> {
+fn ensure_link(
+    item: &ResolvedLink,
+    places: Places,
+    force: bool,
+    dry_run: bool,
+    relink: bool,
+) -> Result<Change> {
     if item.source_is_gone() {
         anyhow::bail!("src does not exist: {}", item.src.display());
     }
-    link::ensure(&item.src, &item.dst, force, dry_run, relink)
+    link::ensure(&item.src, &item.dst, places, force, dry_run, relink)
         .with_context(|| format!("link {} -> {}", item.dst.display(), item.src.display()))
 }
 

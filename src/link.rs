@@ -72,12 +72,27 @@ fn paths_equal(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// `Places` contains the dotfiles folder and the home folders. `ensure` uses them to tell the
+/// user's own dotfiles from what it may replace.
+#[derive(Debug, Clone, Copy)]
+pub struct Places<'a> {
+    pub dotfiles_root: &'a Path,
+    pub homes: &'a [PathBuf],
+}
+
 /// Ensure `dst` is a symlink pointing at `src`. Idempotent unless `relink`,
 /// which re-creates a correct link under the current token: Windows records
 /// the creator's redirection trust level in the link, and a process under the
 /// Redirection Trust mitigation (an SSH session) follows only links made by
 /// an elevated actor.
-pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) -> Result<Change> {
+pub fn ensure(
+    src: &Path,
+    dst: &Path,
+    places: Places,
+    force: bool,
+    dry_run: bool,
+    relink: bool,
+) -> Result<Change> {
     let state = inspect(src, dst).with_context(|| format!("inspecting {}", dst.display()))?;
     let entry = &as_it_stands_on_disk(dst);
     match state {
@@ -91,6 +106,13 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) 
             Ok(Change::Created)
         }
         _ if is_on_the_way_to(src, entry) => Err(would_take_away(src, dst)),
+        _ if is_linked_into(places, entry) && !is_made_by_dotfm(places, entry) => match state {
+            LinkState::CorrectLink => Ok(Change::Noop),
+            _ => Err(Error::DestinationInDotfiles {
+                path: dst.to_path_buf(),
+            }
+            .into()),
+        },
         LinkState::CorrectLink | LinkState::WrongLink { .. } => {
             if !dry_run && !replace_link(src, entry)? {
                 return if state == LinkState::CorrectLink {
@@ -231,6 +253,46 @@ fn is_on_the_way_to(src: &Path, dst: &Path) -> bool {
     links_followed_to_open(src).iter().any(|link| {
         have_the_same_name(link, dst) && link_entry(link).is_some_and(|other| other == entry)
     })
+}
+
+/// Whether the folder of `entry` is reached through a link that leads from outside the dotfiles
+/// folder into it. Links on the path to the dotfiles folder or to a home folder are not counted.
+fn is_linked_into(places: Places, entry: &Path) -> bool {
+    let (Some(folder), Ok(inside)) = (entry.parent(), fs::canonicalize(places.dotfiles_root))
+    else {
+        return false;
+    };
+    let leads_inside = |path: &Path| fs::canonicalize(path).is_ok_and(|p| p.starts_with(&inside));
+    let mut known = links_followed_to_open(places.dotfiles_root);
+    known.extend(places.homes.iter().flat_map(|h| links_followed_to_open(h)));
+    let as_written = folder.ancestors().filter(|f| fs::read_link(f).is_ok());
+    let mut links = links_followed_to_open(folder);
+    links.extend(as_written.map(Path::to_path_buf));
+    leads_inside(folder)
+        && links.iter().any(|link| {
+            leads_inside(link)
+                && !link.parent().is_some_and(leads_inside)
+                && !known.iter().any(|other| is_the_same_link(link, other))
+        })
+}
+
+/// Whether `entry` is taken for a link dotfm made. Its path is absolute, or on Windows starts with
+/// a backslash without a drive letter, and it leads into the dotfiles folder or is broken.
+fn is_made_by_dotfm(places: Places, entry: &Path) -> bool {
+    let Ok(written) = fs::read_link(entry) else {
+        return false;
+    };
+    let is_inside = || {
+        let root = as_the_system_spells_it(places.dotfiles_root);
+        root.is_some_and(|root| {
+            as_the_system_spells_it(&written).is_some_and(|target| target.starts_with(root))
+        })
+    };
+    written.has_root() && (fs::metadata(&written).is_err() || is_inside())
+}
+
+fn is_the_same_link(a: &Path, b: &Path) -> bool {
+    have_the_same_name(a, b) && link_entry(a).is_some_and(|a| link_entry(b) == Some(a))
 }
 
 fn have_the_same_name(a: &Path, b: &Path) -> bool {
@@ -521,6 +583,17 @@ fn symlink_refused(e: std::io::Error, src: &Path, dst: &Path) -> anyhow::Error {
 }
 
 #[cfg(test)]
+impl Places<'static> {
+    fn none() -> Self {
+        let nowhere = Path::new("no-such-folder");
+        Places {
+            dotfiles_root: nowhere,
+            homes: &[],
+        }
+    }
+}
+
+#[cfg(test)]
 mod backup_tests {
     use super::*;
     use tempfile::tempdir;
@@ -536,7 +609,15 @@ mod backup_tests {
         let src = dir.path().join("src");
         fs::write(&src, "from dotfiles").unwrap();
 
-        let err = ensure(&src, Path::new(UNREADABLE), false, true, false).unwrap_err();
+        let err = ensure(
+            &src,
+            Path::new(UNREADABLE),
+            Places::none(),
+            false,
+            true,
+            false,
+        )
+        .unwrap_err();
 
         assert!(format!("{err:#}").contains("inspecting bad"), "{err:#}");
     }
@@ -561,7 +642,14 @@ mod backup_tests {
         std::fs::write(&blocker, "not a folder").unwrap();
 
         // When a dry run previews the link
-        let result = ensure(&src, &blocker.join("sub").join("dst"), false, true, false);
+        let result = ensure(
+            &src,
+            &blocker.join("sub").join("dst"),
+            Places::none(),
+            false,
+            true,
+            false,
+        );
 
         // Then it reports the link as blocked, as the real run would
         assert!(result.is_err(), "{result:?}");
@@ -579,7 +667,7 @@ mod backup_tests {
         std::fs::write(&backup, "first").unwrap();
 
         // When --force runs again
-        let result = ensure(&src, &dst, true, false, false);
+        let result = ensure(&src, &dst, Places::none(), true, false, false);
 
         // Then the earlier backup still holds what it held
         assert_eq!(std::fs::read_to_string(&backup).unwrap(), "first");
@@ -599,7 +687,7 @@ mod backup_tests {
         std::fs::write(&dst, "second").unwrap();
         std::fs::write(dir.path().join("dst.bak"), "first").unwrap();
 
-        assert!(ensure(&src, &dst, true, true, false).is_err());
+        assert!(ensure(&src, &dst, Places::none(), true, true, false).is_err());
     }
 
     #[test]
@@ -610,7 +698,7 @@ mod backup_tests {
         let dst = dir.path().join("dst");
         std::fs::write(&dst, "original").unwrap();
 
-        let Ok(change) = ensure(&src, &dst, true, false, false) else {
+        let Ok(change) = ensure(&src, &dst, Places::none(), true, false, false) else {
             // Creating the link needs Developer Mode or elevation on Windows;
             // the backup itself is what this test is about.
             assert_eq!(
@@ -664,7 +752,7 @@ mod windows_tests {
         let dst = dir.path().join("dst");
         std::os::windows::fs::symlink_dir(&old_src, &dst).unwrap();
 
-        let ch = ensure(&new_src, &dst, false, false, false).unwrap();
+        let ch = ensure(&new_src, &dst, Places::none(), false, false, false).unwrap();
         assert_eq!(ch, Change::Updated);
         assert!(paths_equal(&std::fs::read_link(&dst).unwrap(), &new_src));
     }
@@ -683,7 +771,7 @@ mod windows_tests {
         let new_src = dir.path().join("new_src");
         std::fs::create_dir(&new_src).unwrap();
 
-        let ch = ensure(&new_src, &dst, false, false, false).unwrap();
+        let ch = ensure(&new_src, &dst, Places::none(), false, false, false).unwrap();
         assert_eq!(ch, Change::Updated);
         assert!(paths_equal(&std::fs::read_link(&dst).unwrap(), &new_src));
     }
@@ -700,11 +788,11 @@ mod windows_tests {
         std::os::windows::fs::symlink_dir(&src, &dst).unwrap();
 
         assert_eq!(
-            ensure(&src, &dst, false, false, false).unwrap(),
+            ensure(&src, &dst, Places::none(), false, false, false).unwrap(),
             Change::Noop
         );
         assert_eq!(
-            ensure(&src, &dst, false, false, true).unwrap(),
+            ensure(&src, &dst, Places::none(), false, false, true).unwrap(),
             Change::Updated
         );
         assert!(paths_equal(&std::fs::read_link(&dst).unwrap(), &src));
@@ -769,10 +857,10 @@ mod tests {
         std::fs::write(&src, "x").unwrap();
         let dst = dir.path().join("child/dst");
 
-        let ch = ensure(&src, &dst, false, false, false).unwrap();
+        let ch = ensure(&src, &dst, Places::none(), false, false, false).unwrap();
         assert_eq!(ch, Change::Created);
 
-        let ch = ensure(&src, &dst, false, false, false).unwrap();
+        let ch = ensure(&src, &dst, Places::none(), false, false, false).unwrap();
         assert_eq!(ch, Change::Noop);
     }
 
@@ -785,11 +873,11 @@ mod tests {
         std::os::unix::fs::symlink(&src, &dst).unwrap();
 
         assert_eq!(
-            ensure(&src, &dst, false, false, false).unwrap(),
+            ensure(&src, &dst, Places::none(), false, false, false).unwrap(),
             Change::Noop
         );
         assert_eq!(
-            ensure(&src, &dst, false, false, true).unwrap(),
+            ensure(&src, &dst, Places::none(), false, false, true).unwrap(),
             Change::Updated
         );
         assert_eq!(std::fs::read_link(&dst).unwrap(), src);
@@ -803,10 +891,10 @@ mod tests {
         let dst = dir.path().join("dst");
         std::fs::write(&dst, "existing").unwrap();
 
-        let err = ensure(&src, &dst, false, false, false).unwrap_err();
+        let err = ensure(&src, &dst, Places::none(), false, false, false).unwrap_err();
         assert!(err.to_string().contains("exists"));
 
-        let ch = ensure(&src, &dst, true, false, false).unwrap();
+        let ch = ensure(&src, &dst, Places::none(), true, false, false).unwrap();
         assert_eq!(ch, Change::BackedUpAndReplaced);
         assert!(dir.path().join("dst.bak").exists());
     }
