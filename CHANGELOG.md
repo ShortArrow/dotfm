@@ -25,6 +25,16 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Before, `dotfm init --force` emptied a non-empty `enabled` list without
+  saying which tools it held or that any links made for them stayed on disk
+  unmanaged. Now, when replacing an existing config with such a list, it names
+  those tools, says any links stay on disk, and explains how to run
+  `dotfm add <tool>...` to put them back in the enabled list when each tool is
+  in the dotfiles folder's registry. With `--dry-run`, it says what would
+  happen and leaves the config untouched. An empty old list adds no output.
+  If the old config file could not be read, it says that the enabled tools
+  cannot be named and that links made earlier stay on disk. Exit codes are
+  unchanged.
 - For an enabled tool missing from the registry, a run without `--dry-run`
   printed only `not in registry anymore: <tool>` and took the tool out of the
   enabled list; it did not say that it deletes no link for the tool, and it
