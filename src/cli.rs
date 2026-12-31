@@ -47,7 +47,7 @@ pub enum Cmd {
         apply: bool,
     },
 
-    /// Disable tools on this machine (removes their symlinks).
+    /// Disable tools on this machine (removes the tool's registry-declared symlinks).
     Remove {
         /// Tool names to disable.
         #[arg(required = true)]

@@ -111,12 +111,12 @@ fn tell_that_its_links_stay(t: &str, dry_run: bool) {
     if dry_run {
         println!("No link would be deleted; links made for {t} earlier would stay on disk.");
         println!(
-            "To have dotfm delete them, put {t}'s entry back in the registry first, then run `dotfm remove {t}`."
+            "To have dotfm delete them, put {t}'s entry back in the registry with the same destinations first, then run `dotfm remove {t}`."
         );
     } else {
         println!("No link is deleted; links made for {t} earlier stay on disk.");
         println!(
-            "To have dotfm delete them, put {t}'s entry back in the registry, run `dotfm add {t}`, then `dotfm remove {t}`."
+            "To have dotfm delete them, put {t}'s entry back in the registry with the same destinations, run `dotfm add {t}`, then `dotfm remove {t}`."
         );
     }
 }
