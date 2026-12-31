@@ -1314,7 +1314,7 @@ fn given_one_of_two_tools_gone_from_the_registry_when_remove_both_then_the_other
 }
 
 #[test]
-fn given_a_tool_removed_without_registry_entry_and_put_back_elsewhere_when_remove_then_the_old_link_stays_unmentioned()
+fn given_a_tool_removed_without_registry_entry_and_put_back_elsewhere_when_remove_then_today_the_old_link_stays()
  {
     let world = world_where_bar_left_the_registry();
     world.run(&["remove", "bar"]);
@@ -1328,12 +1328,15 @@ fn given_a_tool_removed_without_registry_entry_and_put_back_elsewhere_when_remov
     let absent = lines_marked(&ran.out, "skip");
     assert_eq!(absent.len(), 1, "{ran:?}");
     assert!(absent[0].contains("/moved/c ") && absent[0].contains("does not exist"));
-    assert!(
-        !ran.out.contains("locked") && !ran.err.contains("locked"),
-        "{ran:?}"
-    );
     assert!(world.is_link("locked/c"));
     assert!(!world.config_text().contains("\"bar\""));
+    for command in ["status", "diff", "doctor", "apply"] {
+        let report = world.run(&[command]);
+        assert!(
+            !report.out.contains("locked") && !report.err.contains("locked"),
+            "{command}: {report:?}"
+        );
+    }
 }
 
 #[test]

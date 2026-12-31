@@ -136,10 +136,11 @@ Existing managers do not solve all of the above simultaneously:
 - If an enabled tool is no longer in `dotfm.toml`, dotfm cannot tell which
   links belong to it, so `remove` deletes no link for it and leaves its links
   on disk, takes the tool out of `enabled`, and prints that the links stay and
-  how to have dotfm delete them (restore the registry entry, `dotfm add
-  <tool>`, then `dotfm remove <tool>`). Under `--dry-run`, nothing is written,
-  the tool stays enabled, and the printed way is to restore the registry entry
-  and run `dotfm remove <tool>`.
+  how to have dotfm delete them (restore the registry entry with the same
+  destinations, run `dotfm add <tool>`, then `dotfm remove <tool>`). Under
+  `--dry-run`, nothing is written, the tool stays enabled, and the printed way
+  is to restore the registry entry with the same destinations first and run
+  `dotfm remove <tool>`.
 
 ### 7.4 `dotfm apply [tool...]`
 

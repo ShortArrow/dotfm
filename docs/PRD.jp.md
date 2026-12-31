@@ -127,9 +127,9 @@
 - enabled なツールが `dotfm.toml` から無くなっている場合は、どのリンクがそのツールのものか
   判別できないため、`remove` はそのツールのリンクを削除せずディスク上に残し、ツールを
   `enabled` から外し、リンクが残ることと dotfm に削除させる方法（レジストリのエントリを
-  戻して、`dotfm add <tool>`、続けて `dotfm remove <tool>` を実行する）を表示する。
-  `--dry-run` では何も書き込まず、ツールは enabled のままで、レジストリのエントリを戻して
-  `dotfm remove <tool>` を実行する方法を表示する。
+  同じ宛先で戻して、`dotfm add <tool>`、続けて `dotfm remove <tool>` を実行する）を表示する。
+  `--dry-run` では何も書き込まず、ツールは enabled のままで、レジストリのエントリを
+  同じ宛先で戻して、`dotfm remove <tool>` を実行する方法を表示する。
 
 ### 7.4 `dotfm apply [tool...]`
 
