@@ -25,6 +25,18 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Previously, without `--apply`, `add` enabled tools not for this OS without
+  a note and printed the hint to run `dotfm apply`, even though `apply` skips
+  them. `status` and `doctor` checked their links when they had a destination
+  for this OS and exited 1 for missing, wrong, conflicting, or sourceless
+  links, although `apply` would never create them. Now, without `--apply`,
+  `add` prints one note for each named tool not for this OS and prints the hint
+  only when at least one newly enabled tool is for this OS; it still enables
+  the tool and exits 0. `status` and `doctor` report that such tools are not
+  for this OS, skip their links, and do not count them as faults. `status`
+  and `doctor` also hide links left on disk from before `platforms` was
+  narrowed; `dotfm remove` still deletes them as long as the registry entry
+  keeps their destination for this OS and they point into the dotfiles folder.
 - Before, `dotfm init --force` emptied a non-empty `enabled` list without
   saying which tools it held or that any links made for them stayed on disk
   unmanaged. Now, when replacing an existing config with such a list, it names

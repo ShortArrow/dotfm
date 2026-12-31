@@ -148,6 +148,10 @@ fn check_enabled_links(
             ok = false;
             continue;
         };
+        if !tool.supports(current_os) {
+            println!("  {}  {name}: not for this OS", icons.skipped);
+            continue;
+        }
         for link in &tool.links {
             let resolved = match link.resolve(root, current_os, os::expand) {
                 Ok(Some(items)) => items,

@@ -31,6 +31,10 @@ pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
             continue;
         };
         println!("{name}:");
+        if !tool.supports(current_os) {
+            println!("  {}  not for this OS", icons.skipped);
+            continue;
+        }
         for link in &tool.links {
             let resolved = link
                 .resolve(&root, current_os, os::expand)
