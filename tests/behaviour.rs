@@ -432,18 +432,56 @@ fn given_a_tool_not_for_this_os_when_add_then_today_it_is_enabled_without_a_note
     assert_eq!(marked(&status.out, "missing"), 1, "{status:?}");
 }
 
-#[test]
-fn given_enabled_is_a_string_when_add_then_today_the_program_panics() {
+fn world_where_enabled_is(value: &str) -> World {
     let world = World::enabled(&[]);
     world.write_config(&format!(
-        "dotfiles_root = '{}'\nenabled = \"foo\"\n",
+        "dotfiles_root = '{}'\nenabled = {value}\n",
         world.root_arg()
     ));
+    world
+}
+
+fn assert_enabled_is_refused(ran: &Ran, found: &str) {
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert_eq!(ran.out, "", "{ran:?}");
+    assert!(ran.err.contains("config.toml"), "{ran:?}");
+    assert!(
+        ran.err.contains("`enabled` must be an array of strings"),
+        "{ran:?}"
+    );
+    assert!(ran.err.contains(found), "{ran:?}");
+}
+
+#[test]
+fn given_enabled_is_a_string_when_add_then_the_key_and_its_type_are_named_and_the_config_kept() {
+    let world = world_where_enabled_is("\"foo\"");
+    let before = world.config_text();
 
     let ran = world.run(&["add", "foo"]);
 
-    assert_eq!(ran.code, 101, "{ran:?}");
-    assert!(ran.err.contains("enabled is array"), "{ran:?}");
+    assert_enabled_is_refused(&ran, "it is a string");
+    assert_eq!(world.config_text(), before);
+}
+
+#[test]
+fn given_enabled_holds_a_number_when_add_then_the_entry_is_named_and_the_config_kept() {
+    let world = world_where_enabled_is("[\"foo\", 1]");
+    let before = world.config_text();
+
+    let ran = world.run(&["add", "bar"]);
+
+    assert_enabled_is_refused(&ran, "entry 2 is an integer");
+    assert_eq!(world.config_text(), before);
+}
+
+#[test]
+fn given_enabled_is_a_string_when_apply_then_the_key_and_its_type_are_named_and_no_link_made() {
+    let world = world_where_enabled_is("\"foo\"");
+
+    let ran = world.run(&["apply"]);
+
+    assert_enabled_is_refused(&ran, "it is a string");
+    assert!(!world.is_link("a") && !world.is_link("sub/b"));
 }
 
 #[test]
@@ -1312,17 +1350,14 @@ fn while_the_link_cannot_be_deleted<T>(world: &World, name: &str, act: impl FnOn
 }
 
 #[test]
-fn given_enabled_is_a_string_when_remove_then_today_it_says_not_enabled() {
-    let world = World::enabled(&[]);
-    world.write_config(&format!(
-        "dotfiles_root = '{}'\nenabled = \"foo\"\n",
-        world.root_arg()
-    ));
+fn given_enabled_is_a_string_when_remove_then_the_key_and_its_type_are_named() {
+    let world = world_where_enabled_is("\"foo\"");
+    let before = world.config_text();
 
     let ran = world.run(&["remove", "foo"]);
 
-    assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.trim(), "not enabled: foo");
+    assert_enabled_is_refused(&ran, "it is a string");
+    assert_eq!(world.config_text(), before);
 }
 
 // ---- status, list, diff, doctor ----
@@ -1450,17 +1485,48 @@ fn given_an_enabled_tool_not_for_this_os_when_status_then_today_its_link_is_miss
 }
 
 #[test]
-fn given_enabled_is_a_string_when_status_then_today_it_says_no_tools_are_enabled() {
-    let world = World::enabled(&[]);
-    world.write_config(&format!(
-        "dotfiles_root = '{}'\nenabled = \"foo\"\n",
-        world.root_arg()
-    ));
+fn given_enabled_is_a_string_when_status_then_the_key_and_its_type_are_named() {
+    let world = world_where_enabled_is("\"foo\"");
 
     let ran = world.run(&["status"]);
 
-    assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(ran.out.contains("no tools enabled"), "{ran:?}");
+    assert_enabled_is_refused(&ran, "it is a string");
+}
+
+#[test]
+fn given_enabled_is_a_string_when_diff_then_the_key_and_its_type_are_named() {
+    let world = world_where_enabled_is("\"foo\"");
+
+    let ran = world.run(&["diff"]);
+
+    assert_enabled_is_refused(&ran, "it is a string");
+}
+
+#[test]
+fn given_enabled_is_a_string_when_doctor_then_the_key_and_its_type_are_named() {
+    let world = world_where_enabled_is("\"foo\"");
+
+    let ran = world.run(&["doctor"]);
+
+    assert_enabled_is_refused(&ran, "it is a string");
+}
+
+#[test]
+fn given_enabled_is_a_string_when_list_then_the_key_and_its_type_are_named() {
+    let world = world_where_enabled_is("\"foo\"");
+
+    let ran = world.run(&["list"]);
+
+    assert_enabled_is_refused(&ran, "it is a string");
+}
+
+#[test]
+fn given_enabled_holds_a_number_when_status_then_the_entry_is_named() {
+    let world = world_where_enabled_is("[\"foo\", 1]");
+
+    let ran = world.run(&["status"]);
+
+    assert_enabled_is_refused(&ran, "entry 2 is an integer");
 }
 
 #[test]

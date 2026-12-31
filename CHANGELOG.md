@@ -21,6 +21,18 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- A config with an `enabled` key that is not an array of strings is now
+  rejected by `add`, `apply`, `remove`, `status`, `diff`, `doctor` and
+  `list`. The error names the file, says `enabled` must be an array of
+  strings, and says what it found (for example, that it is a string or
+  that entry 2 is an integer). These commands print nothing on stdout,
+  write nothing, and exit 1. A config without `enabled` is still accepted.
+  Before, a non-array value (for example, `enabled = "foo"`) made `add`
+  panic with exit code 101; the other commands acted as if no tool were
+  enabled and could exit 0. For an array with a non-string entry (for
+  example, `enabled = ["foo", 1]`), the entry was ignored when read, and
+  `add` deleted it from the file only when enabling a tool that was not yet
+  in the list; enabling a tool already in the list left the entry in place.
 - Under `--dry-run`, `dotfm add` and `dotfm remove` now say "would enable
   <tool>" and "would disable <tool>", instead of saying they enabled or
   disabled the tool as if the change had been made. Under `--dry-run`,

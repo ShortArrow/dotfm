@@ -40,6 +40,13 @@ impl Config {
         let doc: DocumentMut = text
             .parse()
             .with_context(|| format!("parsing {}", path.display()))?;
+        if let Some(found) = what_enabled_holds_instead_of_strings(&doc) {
+            return Err(Error::EnabledNotStrings {
+                path: path.to_path_buf(),
+                found,
+            }
+            .into());
+        }
         Ok(Self {
             path: path.to_path_buf(),
             doc,
@@ -127,6 +134,33 @@ impl Config {
             .as_array_mut()
             .expect("enabled is array")
     }
+}
+
+/// Returns, in words for an error (`it is a string`, `entry 2 is an integer`),
+/// what the `enabled` key holds where an array of strings is required; `None`
+/// when the key is absent or is such an array. `Config::load` refuses any
+/// other config, so that the methods `enabled`, `enable` and `disable` never
+/// meet one.
+fn what_enabled_holds_instead_of_strings(doc: &DocumentMut) -> Option<String> {
+    let enabled = doc.get("enabled")?;
+    let Some(array) = enabled.as_array() else {
+        return Some(format!("it is {}", with_article(enabled.type_name())));
+    };
+    let (at, entry) = array.iter().enumerate().find(|(_, v)| !v.is_str())?;
+    Some(format!(
+        "entry {} is {}",
+        at + 1,
+        with_article(entry.type_name())
+    ))
+}
+
+fn with_article(type_name: &str) -> String {
+    let article = if type_name.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    format!("{article} {type_name}")
 }
 
 /// Give the file at `path` the content that `fill` writes, or leave it as it
