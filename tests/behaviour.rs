@@ -1220,7 +1220,14 @@ fn world_where_bar_left_the_registry() -> World {
     world
 }
 
-const LINKS_OF_BAR_ARE_LEFT: &str = "the registry in use has no entry for bar; dotfm cannot tell which links are bar's and deletes no link for it; links made for it earlier are not touched by this step.";
+const LINKS_OF_BAR_STAY: [&str; 2] = [
+    "No link is deleted; links made for bar earlier stay on disk.",
+    "To have dotfm delete them, put bar's entry back in the registry, run `dotfm add bar`, then `dotfm remove bar`.",
+];
+const LINKS_OF_BAR_WOULD_STAY: [&str; 2] = [
+    "No link would be deleted; links made for bar earlier would stay on disk.",
+    "To have dotfm delete them, put bar's entry back in the registry first, then run `dotfm remove bar`.",
+];
 
 #[test]
 fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_it_is_disabled_and_told_its_links_stay()
@@ -1234,7 +1241,8 @@ fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_it_is_disabled_
         ran.out.lines().collect::<Vec<_>>(),
         [
             "not in registry anymore: bar",
-            LINKS_OF_BAR_ARE_LEFT,
+            LINKS_OF_BAR_STAY[0],
+            LINKS_OF_BAR_STAY[1],
             "disabled bar"
         ],
     );
@@ -1242,6 +1250,18 @@ fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_it_is_disabled_
     assert!(world.is_link("locked/c"));
     assert!(!world.config_text().contains("\"bar\""));
     assert!(world.config_text().contains("\"foo\""));
+    assert!(world.is_link("a") && world.is_link("sub/b"));
+
+    std::fs::write(world.root.path().join("dotfm.toml"), REGISTRY).unwrap();
+    let before_add = world.run(&["remove", "bar"]);
+    assert_eq!(before_add.out.trim(), "not enabled: bar", "{before_add:?}");
+    assert!(world.is_link("locked/c"));
+
+    let added = world.run(&["add", "bar"]);
+    let removed = world.run(&["remove", "bar"]);
+
+    assert_eq!((added.code, removed.code), (0, 0), "{added:?} {removed:?}");
+    assert!(!world.is_link("locked/c"), "{removed:?}");
 }
 
 #[test]
@@ -1257,13 +1277,21 @@ fn given_an_enabled_tool_gone_from_the_registry_when_dry_run_remove_then_it_woul
         ran.out.lines().collect::<Vec<_>>(),
         [
             "not in registry anymore: bar",
-            LINKS_OF_BAR_ARE_LEFT,
+            LINKS_OF_BAR_WOULD_STAY[0],
+            LINKS_OF_BAR_WOULD_STAY[1],
             "would disable bar"
         ],
     );
     assert_eq!(ran.err, "");
     assert!(world.is_link("locked/c"));
     assert_eq!(world.config_text(), before);
+    assert!(world.is_link("a") && world.is_link("sub/b"));
+
+    std::fs::write(world.root.path().join("dotfm.toml"), REGISTRY).unwrap();
+    let removed = world.run(&["remove", "bar"]);
+
+    assert_eq!(removed.code, 0, "{removed:?}");
+    assert!(!world.is_link("locked/c"), "{removed:?}");
 }
 
 #[test]
@@ -1274,7 +1302,9 @@ fn given_one_of_two_tools_gone_from_the_registry_when_remove_both_then_the_other
     let ran = world.run(&["remove", "bar", "foo"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(ran.out.contains(LINKS_OF_BAR_ARE_LEFT), "{ran:?}");
+    assert!(ran.out.contains(LINKS_OF_BAR_STAY[0]), "{ran:?}");
+    assert!(ran.out.contains(LINKS_OF_BAR_STAY[1]), "{ran:?}");
+    assert!(ran.out.contains("not in registry anymore: bar"), "{ran:?}");
     assert!(ran.out.contains("disabled bar"), "{ran:?}");
     assert!(ran.out.contains("disabled foo"), "{ran:?}");
     assert!(world.is_link("locked/c"));
