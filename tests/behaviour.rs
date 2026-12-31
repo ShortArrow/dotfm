@@ -202,6 +202,13 @@ fn link_by_hand(target: &Path, at: &Path) {
     std::os::windows::fs::symlink_file(target, at).unwrap();
 }
 
+fn link_folder_by_hand(target: &Path, at: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, at).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(target, at).unwrap();
+}
+
 /// The output lines that begin with `mark`.
 fn lines_marked<'a>(out: &'a str, mark: &str) -> Vec<&'a str> {
     out.lines()
@@ -2983,8 +2990,7 @@ fn given_nerd_font_says_otherwise_when_icons_plain_or_nerd_then_the_flag_decides
 
 /// The two temporary folders sit side by side, so the source is reached from
 /// the link's folder by going up two levels.
-#[test]
-fn given_a_link_made_by_hand_with_a_relative_target_when_status_then_today_it_is_called_wrong() {
+fn world_where_bar_is_linked_by_hand_with_a_relative_target() -> World {
     let world = World::enabled(&["bar"]);
     assert_eq!(world.root.path().parent(), world.home.path().parent());
     std::fs::create_dir(world.at("locked")).unwrap();
@@ -2998,9 +3004,353 @@ fn given_a_link_made_by_hand_with_a_relative_target_when_status_then_today_it_is
         std::fs::read_to_string(world.at("locked/c")).unwrap(),
         "c from dotfiles"
     );
+    world
+}
+
+fn world_where_the_relative_target_of_bar_leads_to_the_source_only_from_the_root() -> World {
+    let world = World::enabled(&["bar"]);
+    std::fs::create_dir(world.at("locked")).unwrap();
+    link_by_hand(&Path::new("bar").join("c"), &world.at("locked/c"));
+    assert!(world.root.path().join(world.target("locked/c")).exists());
+    assert!(!world.at("locked/c").exists());
+    world
+}
+
+#[test]
+fn given_a_link_made_by_hand_with_a_relative_target_when_status_or_diff_then_it_is_ok() {
+    let world = world_where_bar_is_linked_by_hand_with_a_relative_target();
+
+    let status = world.run(&["status"]);
+    let diff = world.run(&["diff"]);
+
+    assert_eq!((status.code, diff.code), (0, 0), "{status:?} {diff:?}");
+    assert_eq!(marked(&status.out, "ok"), 1, "{status:?}");
+    assert!(diff.out.contains("all enabled links in sync"), "{diff:?}");
+}
+
+#[test]
+fn given_a_link_made_by_hand_with_a_relative_target_when_apply_then_it_is_left_as_it_is() {
+    let world = world_where_bar_is_linked_by_hand_with_a_relative_target();
+    let before = world.target("locked/c");
+
+    let ran = world.run(&["apply"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(marked(&ran.out, "ok"), 1, "{ran:?}");
+    assert_eq!(world.target("locked/c"), before);
+}
+
+#[test]
+fn given_a_broken_relative_link_when_status_in_the_dotfiles_folder_then_it_is_wrong() {
+    let world = world_where_the_relative_target_of_bar_leads_to_the_source_only_from_the_root();
+
+    let ran = world.run_in(world.root.path(), &["status"]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert_eq!(marked(&ran.out, "wrong"), 1, "{ran:?}");
+}
+
+#[test]
+fn given_a_broken_relative_link_when_apply_in_the_dotfiles_folder_then_it_is_pointed_at_the_source()
+{
+    let world = world_where_the_relative_target_of_bar_leads_to_the_source_only_from_the_root();
+
+    let ran = world.run_in(world.root.path(), &["apply"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(marked(&ran.out, "upd"), 1, "{ran:?}");
+    assert_eq!(
+        std::fs::read_to_string(world.at("locked/c")).unwrap(),
+        "c from dotfiles"
+    );
+}
+
+#[test]
+fn given_a_link_made_by_hand_with_a_relative_target_when_doctor_then_it_is_not_reported() {
+    let world = world_where_bar_is_linked_by_hand_with_a_relative_target();
+
+    let ran = world.run(&["doctor"]);
+
+    assert!(!ran.out.contains("bar: "), "{ran:?}");
+}
+
+fn world_with_a_deep_folder() -> World {
+    let world = World::enabled(&["bar"]);
+    assert_eq!(world.root.path().parent(), world.home.path().parent());
+    std::fs::create_dir_all(world.at("real/deep")).unwrap();
+    world
+}
+
+fn source_of_bar_from(world: &World, levels_up: usize) -> PathBuf {
+    std::iter::repeat_n("..", levels_up)
+        .collect::<PathBuf>()
+        .join(world.root.path().file_name().unwrap())
+        .join("bar")
+        .join("c")
+}
+
+fn world_where_the_folder_of_the_link_is_itself_a_link(levels_up: usize) -> World {
+    let world = world_with_a_deep_folder();
+    link_folder_by_hand(&world.at("real/deep"), &world.at("locked"));
+    link_by_hand(
+        &source_of_bar_from(&world, levels_up),
+        &world.at("locked/c"),
+    );
+    world
+}
+
+#[test]
+fn given_a_relative_link_in_a_folder_that_is_a_link_when_status_diff_or_apply_then_it_is_ok() {
+    let world = world_where_the_folder_of_the_link_is_itself_a_link(3);
+    assert_eq!(
+        std::fs::read_to_string(world.at("locked/c")).unwrap(),
+        "c from dotfiles"
+    );
+    let before = world.target("locked/c");
+
+    let status = world.run(&["status"]);
+    let diff = world.run(&["diff"]);
+    let apply = world.run(&["apply"]);
+
+    assert_eq!((status.code, apply.code), (0, 0), "{status:?} {apply:?}");
+    assert_eq!(diff.code, 0, "{diff:?}");
+    assert!(diff.out.contains("all enabled links in sync"), "{diff:?}");
+    assert_eq!(marked(&status.out, "ok"), 1, "{status:?}");
+    assert_eq!(marked(&apply.out, "ok"), 1, "{apply:?}");
+    assert_eq!(world.target("locked/c"), before);
+}
+
+#[test]
+fn given_a_broken_relative_link_in_a_folder_that_is_a_link_when_status_then_it_is_wrong() {
+    let world = world_where_the_folder_of_the_link_is_itself_a_link(2);
+    assert!(!world.at("locked/c").exists());
 
     let ran = world.run(&["status"]);
 
     assert_eq!(ran.code, 1, "{ran:?}");
     assert_eq!(marked(&ran.out, "wrong"), 1, "{ran:?}");
+}
+
+#[test]
+fn given_a_broken_relative_link_in_a_folder_that_is_a_link_when_remove_then_it_is_kept() {
+    let world = world_where_the_folder_of_the_link_is_itself_a_link(2);
+    assert!(!world.at("locked/c").exists());
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(ran.out.contains("outside dotfiles_root"), "{ran:?}");
+    assert!(world.is_link("locked/c"));
+}
+
+#[test]
+fn given_a_working_relative_link_to_the_users_file_in_a_folder_that_is_a_link_when_remove_then_it_is_kept()
+ {
+    let world = world_where_the_folder_of_the_link_is_itself_a_link(2);
+    let folder = world
+        .home
+        .path()
+        .join(world.root.path().file_name().unwrap())
+        .join("bar");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("c"), "the user's own").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(world.at("locked/c")).unwrap(),
+        "the user's own"
+    );
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(ran.out.contains("points outside dotfiles_root"), "{ran:?}");
+    assert!(world.is_link("locked/c"));
+}
+
+#[cfg(windows)]
+fn junction(target: &Path, at: &Path) {
+    let made = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([at, target])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+}
+
+#[cfg(windows)]
+fn world_where_the_folder_of_the_link_is_a_junction(levels_up: usize) -> World {
+    let world = world_with_a_deep_folder();
+    let home = world.home.path();
+    junction(&home.join("real").join("deep"), &home.join("locked"));
+    link_by_hand(
+        &source_of_bar_from(&world, levels_up),
+        &world.at("locked/c"),
+    );
+    world
+}
+
+#[cfg(windows)]
+#[test]
+fn given_a_relative_link_in_a_junction_when_status_or_remove_then_it_is_ok_and_deleted() {
+    let world = world_where_the_folder_of_the_link_is_a_junction(2);
+    assert_eq!(
+        std::fs::read_to_string(world.at("locked/c")).unwrap(),
+        "c from dotfiles"
+    );
+
+    let status = world.run(&["status"]);
+    let remove = world.run(&["remove", "bar"]);
+
+    assert_eq!((status.code, remove.code), (0, 0), "{status:?} {remove:?}");
+    assert_eq!(marked(&status.out, "ok"), 1, "{status:?}");
+    assert!(std::fs::symlink_metadata(world.at("locked/c")).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn given_a_broken_relative_link_in_a_junction_when_status_or_remove_then_it_is_wrong_and_kept() {
+    let world = world_where_the_folder_of_the_link_is_a_junction(3);
+    assert!(!world.at("locked/c").exists());
+
+    let status = world.run(&["status"]);
+    let remove = world.run(&["remove", "bar"]);
+
+    assert_eq!((status.code, remove.code), (1, 2), "{status:?} {remove:?}");
+    assert_eq!(marked(&status.out, "wrong"), 1, "{status:?}");
+    assert!(
+        remove.out.contains("may point outside dotfiles_root"),
+        "{remove:?}"
+    );
+    assert!(world.is_link("locked/c"));
+}
+
+#[cfg(windows)]
+#[test]
+fn given_a_relative_link_written_with_forward_slashes_when_status_or_apply_then_wrong_and_repaired()
+{
+    let world = World::enabled(&["bar"]);
+    std::fs::create_dir(world.at("locked")).unwrap();
+    let written = source_of_bar_from(&world, 2)
+        .to_string_lossy()
+        .replace('\\', "/");
+    link_by_hand(Path::new(&written), &world.at("locked/c"));
+    assert!(!world.at("locked/c").exists());
+
+    let status = world.run(&["status"]);
+    let apply = world.run(&["apply"]);
+
+    assert_eq!((status.code, apply.code), (1, 0), "{status:?} {apply:?}");
+    assert_eq!(marked(&status.out, "wrong"), 1, "{status:?}");
+    assert_eq!(
+        std::fs::read_to_string(world.at("locked/c")).unwrap(),
+        "c from dotfiles"
+    );
+}
+
+fn world_where_the_destination_is_the_source_itself() -> World {
+    let world = World::enabled(&["bar"]);
+    let bar = world.root.path().join("bar");
+    std::fs::create_dir(world.root.path().join("store")).unwrap();
+    std::fs::rename(bar.join("c"), world.root.path().join("store/c")).unwrap();
+    link_by_hand(&Path::new("..").join("store").join("c"), &bar.join("c"));
+    link_folder_by_hand(&bar, &world.at("locked"));
+    world
+}
+
+fn assert_the_source_is_kept(world: &World, ran: &Ran) {
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(ran.out.contains("is the source itself"), "{ran:?}");
+    assert_eq!(
+        std::fs::read_to_string(world.root.path().join("bar").join("c")).unwrap(),
+        "c from dotfiles"
+    );
+}
+
+#[test]
+fn given_a_relative_link_that_is_the_source_itself_when_remove_then_the_source_is_kept() {
+    let world = world_where_the_destination_is_the_source_itself();
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_the_source_is_kept(&world, &ran);
+}
+
+#[cfg(windows)]
+fn change_the_destination_of_bar(world: &World, to: &str) {
+    let registry = world.root.path().join("dotfm.toml");
+    let text = std::fs::read_to_string(&registry).unwrap();
+    std::fs::write(&registry, text.replace("$HOME/locked/c", to)).unwrap();
+}
+
+/// Windows drops a dot at the end of a name, so `c.` is `c`.
+#[cfg(windows)]
+#[test]
+fn given_a_relative_link_that_is_the_source_under_another_name_when_remove_then_the_source_is_kept()
+{
+    let world = world_where_the_destination_is_the_source_itself();
+    change_the_destination_of_bar(&world, "$HOME/locked/c.");
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_the_source_is_kept(&world, &ran);
+}
+
+#[cfg(windows)]
+#[test]
+fn given_a_relative_link_in_a_junction_whose_source_is_gone_when_remove_then_it_is_kept() {
+    let world = world_where_the_folder_of_the_link_is_a_junction(2);
+    std::fs::remove_file(world.root.path().join("bar").join("c")).unwrap();
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(
+        ran.out.contains("may point outside dotfiles_root"),
+        "{ran:?}"
+    );
+    assert!(world.is_link("locked/c"));
+}
+
+#[cfg(windows)]
+#[test]
+fn given_a_broken_relative_link_in_a_junction_behind_a_linked_folder_when_remove_then_it_is_kept() {
+    let world = world_with_a_deep_folder();
+    let home = world.home.path();
+    let two = home.join("one").join("two");
+    std::fs::create_dir_all(&two).unwrap();
+    link_folder_by_hand(&two, &home.join("s"));
+    junction(&home.join("real").join("deep"), &two.join("j"));
+    change_the_destination_of_bar(&world, "$HOME/s/j/c");
+    link_by_hand(&source_of_bar_from(&world, 3), &world.at("s/j/c"));
+    assert!(!world.at("s/j/c").exists());
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(
+        ran.out.contains("may point outside dotfiles_root"),
+        "{ran:?}"
+    );
+    assert!(world.is_link("s/j/c"), "{ran:?}");
+}
+
+#[cfg(windows)]
+#[test]
+fn given_a_broken_relative_link_in_a_folder_linked_to_a_junction_when_remove_then_it_is_kept() {
+    let world = world_with_a_deep_folder();
+    let home = world.home.path();
+    std::fs::create_dir(home.join("w")).unwrap();
+    std::fs::create_dir(home.join("x")).unwrap();
+    junction(home, &home.join("x").join("j"));
+    link_folder_by_hand(&home.join("x").join("j").join("w"), &home.join("locked"));
+    link_by_hand(&source_of_bar_from(&world, 2), &world.at("locked/c"));
+    assert!(!world.at("locked/c").exists());
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert!(
+        ran.out.contains("may point outside dotfiles_root"),
+        "{ran:?}"
+    );
+    assert!(world.is_link("locked/c"), "{ran:?}");
 }

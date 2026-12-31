@@ -32,7 +32,7 @@ pub fn inspect(src: &Path, dst: &Path) -> std::io::Result<LinkState> {
         Ok(meta) => {
             if meta.file_type().is_symlink() {
                 let actual = fs::read_link(dst)?;
-                if paths_equal(&actual, src) {
+                if leads_to(dst, &actual, src) {
                     Ok(LinkState::CorrectLink)
                 } else {
                     Ok(LinkState::WrongLink { target: actual })
@@ -46,8 +46,12 @@ pub fn inspect(src: &Path, dst: &Path) -> std::io::Result<LinkState> {
     }
 }
 
+fn leads_to(link: &Path, written: &Path, src: &Path) -> bool {
+    let followed_from = if written.is_absolute() { written } else { link };
+    paths_equal(followed_from, src)
+}
+
 fn paths_equal(a: &Path, b: &Path) -> bool {
-    // symlinks may store relative paths; canonicalize both when possible.
     match (fs::canonicalize(a), fs::canonicalize(b)) {
         (Ok(ca), Ok(cb)) => ca == cb,
         _ => a == b,
@@ -147,19 +151,42 @@ fn as_the_system_spells_it(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Where the path written in the link at `link` leads: a relative path is
-/// counted from the folder the link is in, as the system does when it
-/// follows the link.
-fn from_the_folder_of(link: &Path, written: PathBuf) -> PathBuf {
-    match link.parent() {
-        Some(folder) => folder.join(written),
-        None => written,
+/// Returns where the path written in `link` leads.
+/// Returns `None` for every broken relative link on Windows whose folder is
+/// reached through a link, whether or not its path contains `..`, because
+/// Windows may count `..` differently through a symlink and a junction, and
+/// dotfm does not try to tell.
+fn where_it_leads(link: &Path, written: PathBuf) -> Option<PathBuf> {
+    if written.is_absolute() {
+        return Some(written);
     }
+    if let Ok(end) = fs::canonicalize(link) {
+        return Some(end);
+    }
+    let folder = link.parent()?;
+    if cfg!(windows) && is_reached_through_a_link(folder) {
+        return None;
+    }
+    Some(folder.join(written))
+}
+
+fn is_reached_through_a_link(folder: &Path) -> bool {
+    folder
+        .ancestors()
+        .any(|f| fs::symlink_metadata(f).is_ok_and(|meta| meta.file_type().is_symlink()))
+}
+
+fn is_the_source_itself(src: &Path, dst: &Path) -> bool {
+    let entry = |path: &Path| {
+        let folder = fs::canonicalize(path.parent()?).ok()?;
+        Some((folder, fs::read_link(path).ok()?))
+    };
+    entry(dst).is_some_and(|dst| entry(src) == Some(dst))
 }
 
 /// Remove `dst` only if it is a symlink whose target is inside `dotfiles_root`.
 pub fn remove_if_ours(
-    _src: &Path,
+    src: &Path,
     dst: &Path,
     dotfiles_root: &Path,
     dry_run: bool,
@@ -177,9 +204,25 @@ pub fn remove_if_ours(
             reason: format!("{} is not a symlink", dst.display()),
         });
     }
+    if is_the_source_itself(src, dst) {
+        return Ok(Change::Skipped {
+            reason: format!(
+                "{} is the source itself or a nearby link with the same target",
+                dst.display()
+            ),
+        });
+    }
 
     let written = fs::read_link(dst).with_context(|| format!("reading link {}", dst.display()))?;
-    let target = from_the_folder_of(dst, written);
+    let Some(target) = where_it_leads(dst, written.clone()) else {
+        return Ok(Change::Skipped {
+            reason: format!(
+                "{} is a broken link that may point outside dotfiles_root ({})",
+                dst.display(),
+                written.display()
+            ),
+        });
+    };
     let canonical_target = as_the_system_spells_it(&target);
     let inside = match (&canonical_target, as_the_system_spells_it(dotfiles_root)) {
         (Some(target), Some(root)) => target.starts_with(root),
