@@ -25,6 +25,21 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `status`, `diff` and `doctor` calling working relative links wrong,
+  exiting 1, and `apply` replacing them with full-path links.
+  `status` could call a broken relative link ok and `apply` leave it broken,
+  for example when started in the dotfiles folder.
+  On Windows, `remove` could delete a relative link leading outside
+  `dotfiles_root` when its folder was itself a link.
+  `remove` could delete the source itself when the destination folder linked
+  into `dotfiles_root` and the source was itself a link.
+  Relative links are now judged by where the operating system follows them.
+  `apply` leaves links already leading to the source as written and points
+  others at the source.
+  `remove` keeps working relative links that lead outside `dotfiles_root`.
+  It also keeps the source itself.
+  On Windows it also keeps broken relative links whose folders are reached
+  through a link and says they may point outside.
 - Previously, without `--apply`, `add` enabled tools not for this OS without
   a note and printed the hint to run `dotfm apply`, even though `apply` skips
   them. `status` and `doctor` checked their links when they had a destination

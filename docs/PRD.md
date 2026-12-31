@@ -142,6 +142,16 @@ Existing managers do not solve all of the above simultaneously:
 - For each tool: finds its declared links in `dotfm.toml`, removes each
   symlink if and only if it still points inside `dotfiles_root` (safety: never
   delete a link the user has retargeted).
+- On Windows, every broken relative link whose folder is reached through a
+  symlink or junction is kept and reported as a broken link that may point
+  outside `dotfiles_root`, whether or not its path contains `..`, because
+  Windows may count `..` differently through a symlink and a junction, and
+  dotfm does not try to tell. This does not apply when it is reported as the
+  source itself or as a nearby link with the same target. Any other broken
+  relative link is counted from the folder containing the link and is
+  deleted only when the resulting place is inside `dotfiles_root`; otherwise
+  it is kept and reported as pointing outside. A destination that is the
+  source itself is never deleted, even when the source is itself a link.
 - Removes the tool from `enabled` in `config.toml`.
 - If a tool is listed as `script = ...` (legacy delegation) with no
   corresponding `unscript`, prints a warning that manual cleanup may be
@@ -168,6 +178,10 @@ Existing managers do not solve all of the above simultaneously:
      error unless `--force` is given, in which case back up with a `.bak`
      suffix and replace. If the `.bak` path already exists, abort that link
      with an error and leave both files untouched.
+- Relative link targets are judged by where the operating system follows
+  them for `apply`, `status`, `diff` and `doctor`. For `remove`, this
+  applies only while the link works. Broken relative links are handled by
+  the rules in section 7.3.
 - Before changing anything, every link of the tool is inspected. If any
   link would abort (missing source, occupied destination, occupied `.bak`
   path, a parent folder that cannot be created because a file is in its
