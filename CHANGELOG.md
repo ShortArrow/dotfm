@@ -25,6 +25,43 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `apply` losing the source file when a destination folder was a link into
+  the dotfiles folder. The destination was the source file itself, so `status`
+  called it a conflict and `apply` suggested `--force`.
+  `apply --force` moved the source to `.bak`, put a link to itself in its place,
+  and exited 0.
+  `apply --relink` replaced a source that was itself a link with a link to
+  itself, or made a loop when the source was a link to the destination.
+  On Windows, plain `apply` did the same to a relative source link reached
+  through a junction where that link did not work.
+  Plain `apply` also replaced a link at the destination that was on the path to
+  the dotfiles folder, so the source could no longer be reached.
+  On Windows, `apply` also replaced the link in the same way when the
+  destination was written with a short name such as `DOTFIL~1`; when it ended
+  in `/..`, it deleted the link and then failed. Both are covered too.
+  When the folder at the destination contained the source, `apply --force`
+  moved the whole folder to `.bak` and left a broken link.
+  A tool that listed a folder first and then a file inside it stopped part-way
+  through its first `apply`.
+  A destination that already is the file or folder the source opens counts as
+  correct in `status`, `diff`, `doctor`, and `apply`, and is left as it is with
+  `--force` and `--relink`.
+  `--relink` also leaves a correct link as it is when the source is reached
+  through that link.
+  Any other replacement that would take away the source stops that tool with an
+  error naming the destination and source. The destination stays as it was, and
+  no link of that tool is made when this is found before any change.
+  Other tools are still applied, and the exit code is 1.
+  This is normally found before any link of the tool is changed, and `--dry-run`
+  reports it.
+  Some cases are found only after the old link or folder has been moved aside;
+  it is then moved back. Others are found only after an earlier link of the
+  same tool was made; links already made stay. `--dry-run` does not report
+  these cases.
+  When a destination was written with a slash at its end, `apply` failed for a
+  source that is a file, and `apply --force` failed when a file or folder was
+  there; on Windows an old link to a folder there was deleted before the
+  failure. Both now work, and `remove` deletes such a link.
 - Fixed `status`, `diff` and `doctor` calling working relative links wrong,
   exiting 1, and `apply` replacing them with full-path links.
   `status` could call a broken relative link ok and `apply` leave it broken,
@@ -34,8 +71,9 @@ regular semver rules apply.
   `remove` could delete the source itself when the destination folder linked
   into `dotfiles_root` and the source was itself a link.
   Relative links are now judged by where the operating system follows them.
-  `apply` leaves links already leading to the source as written and points
-  others at the source.
+  Without `--relink`, `apply` leaves links already leading to the source as
+  written; it points others at the source unless the replacement would take
+  away the source, in which case it is refused as described in the item above.
   `remove` keeps working relative links that lead outside `dotfiles_root`.
   It also keeps the source itself.
   On Windows it also keeps broken relative links whose folders are reached
