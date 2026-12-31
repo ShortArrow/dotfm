@@ -38,4 +38,9 @@ pub enum Error {
         "cannot create {path}: {blocker} is not a directory. move or delete {blocker}, then rerun"
     )]
     ParentNotDirectory { path: PathBuf, blocker: PathBuf },
+
+    #[error(
+        "replacing destination {path} would take away the source {src}; change the destination in dotfm.toml"
+    )]
+    DestinationHoldsSource { path: PathBuf, src: PathBuf },
 }

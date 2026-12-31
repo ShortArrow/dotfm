@@ -5,11 +5,17 @@ use anyhow::{Context, Result};
 
 use crate::error::Error;
 
+/// Bounds link following so a loop of links ends.
+const MOST_LINKS_FOLLOWED: usize = 64;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkState {
     Missing,
+    /// A link that leads to the source, or an ordinary file or folder that is the very file or folder the source opens.
     CorrectLink,
-    WrongLink { target: PathBuf },
+    WrongLink {
+        target: PathBuf,
+    },
     ExistingFile,
     ExistingDir,
 }
@@ -37,6 +43,8 @@ pub fn inspect(src: &Path, dst: &Path) -> std::io::Result<LinkState> {
                 } else {
                     Ok(LinkState::WrongLink { target: actual })
                 }
+            } else if is_the_same_file(src, dst) {
+                Ok(LinkState::CorrectLink)
             } else if meta.is_dir() {
                 Ok(LinkState::ExistingDir)
             } else {
@@ -49,6 +57,10 @@ pub fn inspect(src: &Path, dst: &Path) -> std::io::Result<LinkState> {
 fn leads_to(link: &Path, written: &Path, src: &Path) -> bool {
     let followed_from = if written.is_absolute() { written } else { link };
     paths_equal(followed_from, src)
+}
+
+fn is_the_same_file(a: &Path, b: &Path) -> bool {
+    matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
 }
 
 fn paths_equal(a: &Path, b: &Path) -> bool {
@@ -66,7 +78,7 @@ fn paths_equal(a: &Path, b: &Path) -> bool {
 pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) -> Result<Change> {
     let state = inspect(src, dst).with_context(|| format!("inspecting {}", dst.display()))?;
     match state {
-        LinkState::CorrectLink if !relink => Ok(Change::Noop),
+        LinkState::CorrectLink if !relink || is_on_the_way_to(src, dst) => Ok(Change::Noop),
         LinkState::Missing => {
             check_parent_can_exist(dst)?;
             if !dry_run {
@@ -75,12 +87,14 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) 
             }
             Ok(Change::Created)
         }
+        _ if is_on_the_way_to(src, dst) => Err(would_take_away(src, dst)),
         LinkState::CorrectLink | LinkState::WrongLink { .. } => {
-            if !dry_run {
-                remove_symlink(dst)
-                    .with_context(|| format!("removing stale symlink {}", dst.display()))?;
-                create_parent(dst)?;
-                create_symlink(src, dst)?;
+            if !dry_run && !replace_link(src, dst)? {
+                return if state == LinkState::CorrectLink {
+                    Ok(Change::Noop)
+                } else {
+                    Err(would_take_away(src, dst))
+                };
             }
             Ok(Change::Updated)
         }
@@ -100,9 +114,11 @@ pub fn ensure(src: &Path, dst: &Path, force: bool, dry_run: bool, relink: bool) 
                 .into());
             }
             if !dry_run {
-                fs::rename(dst, &backup).with_context(|| {
+                if !move_aside(src, dst, &backup).with_context(|| {
                     format!("backing up {} to {}", dst.display(), backup.display())
-                })?;
+                })? {
+                    return Err(would_take_away(src, dst));
+                }
                 create_parent(dst)?;
                 create_symlink(src, dst)?;
             }
@@ -177,11 +193,128 @@ fn is_reached_through_a_link(folder: &Path) -> bool {
 }
 
 fn is_the_source_itself(src: &Path, dst: &Path) -> bool {
-    let entry = |path: &Path| {
-        let folder = fs::canonicalize(path.parent()?).ok()?;
-        Some((folder, fs::read_link(path).ok()?))
+    link_entry(dst).is_some_and(|dst| link_entry(src) == Some(dst))
+}
+
+fn link_entry(path: &Path) -> Option<(PathBuf, PathBuf)> {
+    let folder = fs::canonicalize(path.parent()?).ok()?;
+    Some((folder, fs::read_link(path).ok()?))
+}
+
+/// Whether opening `src` goes through `dst`, as a path link or folder holding `src`.
+/// Replacing `dst` would take away `src`. The count is only a hint.
+/// `..` behind a junction may differ on Windows; `move_aside` checks the disk.
+fn is_on_the_way_to(src: &Path, dst: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(dst) else {
+        return false;
     };
-    entry(dst).is_some_and(|dst| entry(src) == Some(dst))
+    if !meta.file_type().is_symlink() {
+        return match (fs::canonicalize(src), fs::canonicalize(dst)) {
+            (Ok(src), Ok(dst)) => src.starts_with(dst),
+            _ => false,
+        };
+    }
+    let Some(entry) = link_entry(dst) else {
+        return false;
+    };
+    links_followed_to_open(src).iter().any(|link| {
+        have_the_same_name(link, dst) && link_entry(link).is_some_and(|other| other == entry)
+    })
+}
+
+fn have_the_same_name(a: &Path, b: &Path) -> bool {
+    let name = |path: &Path| {
+        let name = path.file_name()?.to_string_lossy().into_owned();
+        Some(if cfg!(windows) {
+            name.trim_end_matches(['.', ' ']).to_lowercase()
+        } else {
+            name
+        })
+    };
+    name(a) == name(b)
+}
+
+/// Every link met while opening `path`, part by part and in order.
+/// Stops after `MOST_LINKS_FOLLOWED`.
+fn links_followed_to_open(path: &Path) -> Vec<PathBuf> {
+    let parts = |path: &Path| -> Vec<PathBuf> {
+        path.components()
+            .rev()
+            .map(|part| PathBuf::from(part.as_os_str()))
+            .collect()
+    };
+    let mut links = Vec::new();
+    let mut at = PathBuf::new();
+    let mut ahead = parts(&std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()));
+    while let Some(part) = ahead.pop() {
+        if part == Path::new("..") {
+            at.pop();
+            continue;
+        }
+        at.push(part);
+        if let Ok(written) = fs::read_link(&at) {
+            links.push(at.clone());
+            if links.len() == MOST_LINKS_FOLLOWED {
+                break;
+            }
+            at.pop();
+            ahead.extend(parts(&written));
+        }
+    }
+    links
+}
+
+fn would_take_away(src: &Path, dst: &Path) -> anyhow::Error {
+    Error::DestinationHoldsSource {
+        path: dst.to_path_buf(),
+        src: src.to_path_buf(),
+    }
+    .into()
+}
+
+/// Moves `dst` to `aside`. If `src` no longer opens the same file, moves it back
+/// and returns `false`.
+fn move_aside(src: &Path, dst: &Path, aside: &Path) -> std::io::Result<bool> {
+    let opens = || (fs::metadata(src).is_ok(), fs::canonicalize(src).ok());
+    let before = opens();
+    fs::rename(dst, aside)?;
+    if opens() == before {
+        return Ok(true);
+    }
+    fs::rename(aside, dst)?;
+    Ok(false)
+}
+
+/// Replaces link `dst` with one to `src`.
+/// Returns `false` if this would take away `src`; the old link is restored.
+/// The old link is also restored if creating the new link fails.
+fn replace_link(src: &Path, dst: &Path) -> Result<bool> {
+    let aside = dst.with_file_name(format!(".dotfm-{}", std::process::id()));
+    if fs::symlink_metadata(&aside).is_ok() {
+        return Err(Error::BackupOccupied {
+            path: dst.to_path_buf(),
+            backup: aside,
+        }
+        .into());
+    }
+    let moved = move_aside(src, dst, &aside)
+        .with_context(|| format!("moving {} to {}", dst.display(), aside.display()))?;
+    if !moved {
+        return Ok(false);
+    }
+    let replaced = create_symlink(src, dst).and_then(|()| {
+        remove_symlink(&aside)
+            .with_context(|| format!("removing stale symlink {}", dst.display()))
+            .inspect_err(|_| {
+                let _ = remove_symlink(dst);
+            })
+    });
+    if let Err(refused) = replaced {
+        fs::rename(&aside, dst)
+            .with_context(|| format!("moving {} back to {}", aside.display(), dst.display()))?;
+        return Err(refused);
+    }
+    Ok(true)
 }
 
 /// Remove `dst` only if it is a symlink whose target is inside `dotfiles_root`.
