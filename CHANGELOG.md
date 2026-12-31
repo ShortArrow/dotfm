@@ -12,6 +12,10 @@ regular semver rules apply.
 ## [Unreleased]
 
 ### Changed
+- The `remove` help line changed from 'Disable tools on this machine
+  (removes their symlinks)' in 0.0.8 to 'Disable tools on this machine
+  (removes the tool's registry-declared symlinks)', shown by `dotfm --help`
+  and `dotfm remove --help`.
 - `dotfm apply` inspects every link of a tool before changing any. When a
   link is blocked (missing source, occupied destination, occupied `.bak`
   path, a file where a parent folder is needed), the tool stops with an
@@ -21,13 +25,19 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
-- For an enabled tool missing from the registry, a run without --dry-run
-  printed only 'not in registry anymore: <tool>' and took the tool out of the
+- For an enabled tool missing from the registry, a run without `--dry-run`
+  printed only `not in registry anymore: <tool>` and took the tool out of the
   enabled list; it did not say that it deletes no link for the tool, and it
-  printed no 'disabled' line. Now: it says that no link is deleted and that
-  links made for the tool earlier stay on disk, prints how to have dotfm
-  delete them, and prints 'disabled <tool>'. This case does not change the
-  exit code.
+  printed no `disabled <tool>` line. Now: it says that no link is deleted and
+  that links made for the tool earlier stay on disk, prints the steps to have
+  `dotfm remove <tool>` delete them: put the entry back in the registry with
+  the same destinations, run `dotfm add <tool>`, then `dotfm remove <tool>`,
+  and prints `disabled <tool>`. With `--dry-run`, it prints that no link
+  would be deleted and links made for the tool earlier would stay on disk,
+  the steps to have `dotfm remove <tool>` delete them: put the entry back in
+  the registry with the same destinations first, then run `dotfm remove
+  <tool>`, and `would disable <tool>`; the config is not written. This case
+  does not change the exit code.
 - A config with an `enabled` key that is not an array of strings is now
   rejected by `add`, `apply`, `remove`, `status`, `diff`, `doctor` and
   `list`. The error names the file, says `enabled` must be an array of

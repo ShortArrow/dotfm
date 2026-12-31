@@ -1222,11 +1222,11 @@ fn world_where_bar_left_the_registry() -> World {
 
 const LINKS_OF_BAR_STAY: [&str; 2] = [
     "No link is deleted; links made for bar earlier stay on disk.",
-    "To have dotfm delete them, put bar's entry back in the registry, run `dotfm add bar`, then `dotfm remove bar`.",
+    "To have dotfm delete them, put bar's entry back in the registry with the same destinations, run `dotfm add bar`, then `dotfm remove bar`.",
 ];
 const LINKS_OF_BAR_WOULD_STAY: [&str; 2] = [
     "No link would be deleted; links made for bar earlier would stay on disk.",
-    "To have dotfm delete them, put bar's entry back in the registry first, then run `dotfm remove bar`.",
+    "To have dotfm delete them, put bar's entry back in the registry with the same destinations first, then run `dotfm remove bar`.",
 ];
 
 #[test]
@@ -1311,6 +1311,32 @@ fn given_one_of_two_tools_gone_from_the_registry_when_remove_both_then_the_other
     assert!(!world.is_link("a") && !world.is_link("sub/b"));
     assert!(!world.config_text().contains("\"bar\""));
     assert!(!world.config_text().contains("\"foo\""));
+}
+
+#[test]
+fn given_a_tool_removed_without_registry_entry_and_put_back_elsewhere_when_remove_then_today_the_old_link_stays()
+ {
+    let world = world_where_bar_left_the_registry();
+    world.run(&["remove", "bar"]);
+    let moved = REGISTRY.replace("$HOME/locked/c", "$HOME/moved/c");
+    std::fs::write(world.root.path().join("dotfm.toml"), moved).unwrap();
+    world.run(&["add", "bar"]);
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_eq!(ran.code, 2, "{ran:?}");
+    let absent = lines_marked(&ran.out, "skip");
+    assert_eq!(absent.len(), 1, "{ran:?}");
+    assert!(absent[0].contains("/moved/c ") && absent[0].contains("does not exist"));
+    assert!(world.is_link("locked/c"));
+    assert!(!world.config_text().contains("\"bar\""));
+    for command in ["status", "diff", "doctor", "apply"] {
+        let report = world.run(&[command]);
+        assert!(
+            !report.out.contains("locked") && !report.err.contains("locked"),
+            "{command}: {report:?}"
+        );
+    }
 }
 
 #[test]
@@ -2607,6 +2633,26 @@ fn given_any_config_when_help_then_every_subcommand_has_a_line() {
     ] {
         assert_eq!(marked(&ran.out, subcommand), 1, "{subcommand}: {ran:?}");
     }
+}
+
+#[test]
+fn given_any_config_when_help_then_remove_says_which_symlinks_it_deletes() {
+    let world = World::enabled(&[]);
+
+    let all = world.run(&["--help"]);
+    let one = world.run(&["remove", "--help"]);
+
+    assert_eq!((all.code, one.code), (0, 0), "{all:?} {one:?}");
+    assert!(
+        all.out
+            .contains("removes the tool's registry-declared symlinks"),
+        "{all:?}"
+    );
+    assert!(
+        one.out
+            .contains("removes the tool's registry-declared symlinks"),
+        "{one:?}"
+    );
 }
 
 #[test]
