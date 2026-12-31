@@ -1213,7 +1213,6 @@ fn given_a_dangling_relative_link_into_the_dotfiles_folder_when_remove_then_it_i
     assert!(std::fs::symlink_metadata(world.at("a")).is_err());
 }
 
-/// A world where `bar` and `foo` are applied and the registry has lost `bar`.
 fn world_where_bar_left_the_registry() -> World {
     let world = World::applied(&["bar", "foo"]);
     let only_foo = REGISTRY.split("[tools.bar]").next().unwrap();
