@@ -4272,3 +4272,25 @@ fn given_userprofile_is_a_link_to_the_dotfiles_folder_when_apply_force_then_it_i
     assert_eq!(ran.code, 0, "{ran:?}");
     assert_eq!(marked(&ran.out, "bak"), 1, "{ran:?}");
 }
+
+#[test]
+fn given_a_second_link_to_the_dotfiles_beside_the_first_when_apply_force_then_its_file_is_kept() {
+    for second in ["again", "sub/dots"] {
+        let destination = format!("/{second}/c");
+        let world =
+            world_whose_dotfiles_folder_is_reached_through_a_link(&format!("$HOME{destination}"));
+        std::fs::create_dir(world.at("sub")).unwrap();
+        link_folder_by_hand(&world.at("real"), &world.at(second));
+        std::fs::write(world.at("real/c"), "another file").unwrap();
+        let root = world.at("dots").display().to_string();
+
+        let ran = world.run(&["--dotfiles", &root, "apply", "--force"]);
+
+        assert_the_error_says_it_is_in_the_dotfiles_folder(&ran, &destination);
+        assert_eq!(
+            std::fs::read_to_string(world.at("real/c")).unwrap(),
+            "another file"
+        );
+        assert!(!world.at("real/c.bak").exists(), "{ran:?}");
+    }
+}
