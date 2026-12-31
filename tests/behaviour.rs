@@ -1213,20 +1213,75 @@ fn given_a_dangling_relative_link_into_the_dotfiles_folder_when_remove_then_it_i
     assert!(std::fs::symlink_metadata(world.at("a")).is_err());
 }
 
+/// A world where `bar` and `foo` are applied and the registry has lost `bar`.
+fn world_where_bar_left_the_registry() -> World {
+    let world = World::applied(&["bar", "foo"]);
+    let only_foo = REGISTRY.split("[tools.bar]").next().unwrap();
+    std::fs::write(world.root.path().join("dotfm.toml"), only_foo).unwrap();
+    world
+}
+
+const LINKS_OF_BAR_ARE_LEFT: &str = "the registry in use has no entry for bar; dotfm cannot tell which links are bar's and deletes no link for it; links made for it earlier are not touched by this step.";
+
 #[test]
-fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned()
-{
-    let world = World::applied(&["bar"]);
-    let registry = world.root.path().join("dotfm.toml");
-    std::fs::write(&registry, "[tools.foo]\n").unwrap();
+fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_it_is_disabled_and_told_its_links_stay()
+ {
+    let world = world_where_bar_left_the_registry();
 
     let ran = world.run(&["remove", "bar"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.trim(), "not in registry anymore: bar");
+    assert_eq!(
+        ran.out.lines().collect::<Vec<_>>(),
+        [
+            "not in registry anymore: bar",
+            LINKS_OF_BAR_ARE_LEFT,
+            "disabled bar"
+        ],
+    );
     assert_eq!(ran.err, "");
     assert!(world.is_link("locked/c"));
     assert!(!world.config_text().contains("\"bar\""));
+    assert!(world.config_text().contains("\"foo\""));
+}
+
+#[test]
+fn given_an_enabled_tool_gone_from_the_registry_when_dry_run_remove_then_it_would_be_disabled_and_nothing_changes()
+ {
+    let world = world_where_bar_left_the_registry();
+    let before = world.config_text();
+
+    let ran = world.run(&["--dry-run", "remove", "bar"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(
+        ran.out.lines().collect::<Vec<_>>(),
+        [
+            "not in registry anymore: bar",
+            LINKS_OF_BAR_ARE_LEFT,
+            "would disable bar"
+        ],
+    );
+    assert_eq!(ran.err, "");
+    assert!(world.is_link("locked/c"));
+    assert_eq!(world.config_text(), before);
+}
+
+#[test]
+fn given_one_of_two_tools_gone_from_the_registry_when_remove_both_then_the_other_is_removed_as_usual()
+ {
+    let world = world_where_bar_left_the_registry();
+
+    let ran = world.run(&["remove", "bar", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(ran.out.contains(LINKS_OF_BAR_ARE_LEFT), "{ran:?}");
+    assert!(ran.out.contains("disabled bar"), "{ran:?}");
+    assert!(ran.out.contains("disabled foo"), "{ran:?}");
+    assert!(world.is_link("locked/c"));
+    assert!(!world.is_link("a") && !world.is_link("sub/b"));
+    assert!(!world.config_text().contains("\"bar\""));
+    assert!(!world.config_text().contains("\"foo\""));
 }
 
 #[test]
