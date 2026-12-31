@@ -129,8 +129,12 @@ Existing managers do not solve all of the above simultaneously:
   prints available tools.
 - Adds tools to `enabled` in `config.toml`, preserving TOML formatting and
   existing comments (uses `toml_edit`).
-- Does **not** apply automatically. Prints a hint:
-  `run 'dotfm apply' to create symlinks`.
+- `add` does not apply automatically. Only when at least one newly enabled tool
+  is for this OS and `--dry-run` is not used, it prints
+  `run 'dotfm apply' to create symlinks`. Tools not for this OS are enabled
+  too, with one note for each named tool not for this OS, whether newly or
+  already enabled. With `--apply`, it prints neither notes nor the hint;
+  `apply` says that it skips the tool.
 - An `--apply` flag runs `apply` immediately after.
 
 ### 7.3 `dotfm remove <tool>...`
@@ -184,7 +188,10 @@ Existing managers do not solve all of the above simultaneously:
 - `gone` means the source is no longer in the dotfiles folder; the line
   names the missing source. It is checked before the destination, as
   `apply` cannot make such a link whatever is there.
-- Exits zero only if all links are `ok`.
+- Tools whose `platforms` exclude this OS are shown as not for this OS instead
+  of showing their links; their links are not checked.
+- `status` exits zero only when every enabled tool is in the registry and all
+  checked links are `ok`. A tool not for this OS does not count as a fault.
 
 ### 7.6 `dotfm list`
 
@@ -213,7 +220,8 @@ Exit code: 0 if no drift in layers 2/3, 1 otherwise. Layer 1
 - **Generic checks** (always, unless `--no-generic`):
   - `HOME` / `USERPROFILE` / `XDG_CONFIG_HOME` resolve to existing paths.
   - `dotfiles_root` is a directory.
-  - Every enabled tool's links are `CorrectLink`.
+  - Every enabled tool for this OS has links that are `CorrectLink`; tools not
+    for this OS are named as such and their links are not checked.
   - On Windows: Developer Mode is enabled
     (`AllowDevelopmentWithoutDevLicense` registry value).
 - **Per-tool doctor scripts** (opt-in):

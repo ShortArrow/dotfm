@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -6,6 +7,7 @@ use anyhow::Result;
 use crate::commands::apply;
 use crate::config::Config;
 use crate::error::Error;
+use crate::os::Os;
 use crate::registry;
 use crate::style::Icons;
 
@@ -68,7 +70,12 @@ pub fn run(
         );
     }
 
-    if !added.is_empty() && !dry_run {
+    let is_for_this_os = |t: &String| reg.tools[t].supports(Os::current());
+    let named: BTreeSet<&String> = tools.iter().collect();
+    for t in named.into_iter().filter(|t| !is_for_this_os(t)) {
+        println!("note: `{t}` is not for this OS; `dotfm apply` skips it here.");
+    }
+    if added.iter().any(is_for_this_os) && !dry_run {
         println!("run `dotfm apply` to create symlinks.");
     }
     Ok(ExitCode::SUCCESS)

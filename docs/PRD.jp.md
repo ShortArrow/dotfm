@@ -121,8 +121,12 @@
   ツール一覧を表示する。
 - `config.toml` の `enabled` に追加。`toml_edit` を使って既存フォーマットと
   コメントを保つ。
-- 自動 apply は **しない**。`run 'dotfm apply' to create symlinks` という
-  ヒントを出す。
+- 自動 apply は **しない**。新しく enabled になったツールのうち少なくとも 1 つが
+  現在の OS 向けの場合（`--dry-run` ではない場合）だけ、
+  `run 'dotfm apply' to create symlinks` というヒントを出す。現在の OS 向けでない
+  ツールも enabled に追加し、該当するツールごとに注記を出す。既に enabled の
+  ツールにも注記を出す。`--apply` の場合は注記もヒントも出さず、apply がそのツールを
+  skip したことを表示する。
 - `--apply` フラグで直後に apply を走らせる選択肢を提供する。
 
 ### 7.3 `dotfm remove <tool>...`
@@ -169,7 +173,9 @@
 - 各 enabled ツールを、link ごとのステータスバッジ（`ok` / `missing` /
   `wrong` / `conflict` / `gone`）と共に表示。
 - `gone` はソースが dotfiles フォルダにもう存在しないことを意味する。この行には無くなったソースを書く。`apply` では宛先に何があってもそのようなリンクを作成できないため、宛先より先に調べる。
-- 全 link が `ok` なときだけ終了コード 0。
+- `platforms` が現在の OS を対象外とするツールは、リンクの代わりにこの OS 向けではない
+  ことを表示し、リンクをチェックしない。
+- enabled ツールがすべて registry に登録され、調べた link がすべて `ok` のときだけ終了コード 0。現在の OS 向けでないツールは問題として数えない。
 
 ### 7.6 `dotfm list`
 
@@ -196,7 +202,8 @@
 - **汎用チェック**（`--no-generic` 指定時を除き常時）：
   - `HOME` / `USERPROFILE` / `XDG_CONFIG_HOME` が存在パスに解決すること。
   - `dotfiles_root` がディレクトリであること。
-  - enabled 各ツールの全 link が `CorrectLink` であること。
+  - 現在の OS 向けの enabled ツールの全 link が `CorrectLink` であること。現在の OS 向け
+    ではないツールはその旨を表示し、リンクをチェックしない。
   - Windows: Developer Mode が有効であること
     （`AllowDevelopmentWithoutDevLicense` レジストリ値）。
 - **ツール固有 doctor スクリプト**（opt-in）：
