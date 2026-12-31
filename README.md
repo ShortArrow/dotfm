@@ -68,7 +68,7 @@ dotfm apply
 |---|---|
 | `dotfm init` | Create `~/.config/dotfm/config.toml` and record the dotfiles repo path. |
 | `dotfm add <tool>...` | Add tools to this machine's enabled list. |
-| `dotfm remove <tool>...` | Remove tools: strip symlinks and remove from enabled list. |
+| `dotfm remove <tool>...` | Remove tools: strip symlinks declared in the registry and remove the tools from the enabled list; if a tool is missing from the registry, no link is deleted for that tool. |
 | `dotfm apply [tool...]` | Create/update symlinks for enabled tools. Idempotent. |
 | `dotfm status` | Show which tools are enabled and whether their symlinks are in sync. |
 | `dotfm list` | List all tools defined in the dotfiles repo's `dotfm.toml`. |

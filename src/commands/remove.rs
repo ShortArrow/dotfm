@@ -69,9 +69,7 @@ fn remove_each(
         let disabled = if dry_run { "would disable" } else { "disabled" };
         let Some(tool) = reg.tools.get(t) else {
             println!("not in registry anymore: {t}");
-            println!(
-                "the registry in use has no entry for {t}; dotfm cannot tell which links are {t}'s and deletes no link for it; links made for it earlier are not touched by this step."
-            );
+            tell_that_its_links_stay(t, dry_run);
             cfg.disable(t);
             println!("{disabled} {t}");
             continue;
@@ -107,4 +105,18 @@ fn remove_each(
     }
 
     Ok(any_skipped)
+}
+
+fn tell_that_its_links_stay(t: &str, dry_run: bool) {
+    if dry_run {
+        println!("No link would be deleted; links made for {t} earlier would stay on disk.");
+        println!(
+            "To have dotfm delete them, put {t}'s entry back in the registry first, then run `dotfm remove {t}`."
+        );
+    } else {
+        println!("No link is deleted; links made for {t} earlier stay on disk.");
+        println!(
+            "To have dotfm delete them, put {t}'s entry back in the registry, run `dotfm add {t}`, then `dotfm remove {t}`."
+        );
+    }
 }

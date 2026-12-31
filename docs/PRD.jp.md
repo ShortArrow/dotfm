@@ -85,8 +85,8 @@
 - 新ツールを dotfiles リポに追加するときは `dotfm.toml` に 1 エントリ書くだけ
   で済む。新しいシェルスクリプトは書かない。
 - `dotfm apply` を何度走らせても、重複や壊れたリンクや驚きの上書きが発生しない。
-- このマシンでツールの使用を止めたいとき、`dotfm remove <tool>` が symlink
-  撤去と enabled 更新を同時に行う。
+- このマシンでツールの使用を止めたいとき、`dotfm remove <tool>` がそのツール用に
+  `dotfm.toml` に定義された symlink を撤去し、enabled リストを更新する。
 - 変態的な初期化（tmux のテーマダウンロード等）は既存の `setup.sh` を残して
   `dotfm apply` から呼び出したい。
 - `dotfm apply` で何が変わるか事前確認したい。実ファイルが残っている場合は
@@ -124,6 +124,12 @@
 - `config.toml` の `enabled` から外す。
 - `script = ...` のみで `unscript` が無いツールは、手動 cleanup が必要かも
   しれないと警告を出した上で enabled から外す。
+- enabled なツールが `dotfm.toml` から無くなっている場合は、どのリンクがそのツールのものか
+  判別できないため、`remove` はそのツールのリンクを削除せずディスク上に残し、ツールを
+  `enabled` から外し、リンクが残ることと dotfm に削除させる方法（レジストリのエントリを
+  戻して、`dotfm add <tool>`、続けて `dotfm remove <tool>` を実行する）を表示する。
+  `--dry-run` では何も書き込まず、ツールは enabled のままで、レジストリのエントリを戻して
+  `dotfm remove <tool>` を実行する方法を表示する。
 
 ### 7.4 `dotfm apply [tool...]`
 
