@@ -91,8 +91,8 @@ Existing managers do not solve all of the above simultaneously:
 - Add a new tool by adding one entry to `dotfm.toml` — no new shell script.
 - `dotfm apply` is safe to run any number of times without producing duplicate
   entries, broken links, or surprise overwrites.
-- Stop using a tool on this machine: `dotfm remove <tool>` strips the symlinks
-  and updates the enabled list atomically.
+- Stop using a tool on this machine: `dotfm remove <tool>` strips the
+  symlinks declared for it in `dotfm.toml` and updates the enabled list.
 - Keep awkward legacy setup (e.g. tmux theme downloader) as a plain `setup.sh`
   and have `dotfm apply` invoke it.
 - Preview what `dotfm apply` would change before committing — including the
@@ -133,6 +133,13 @@ Existing managers do not solve all of the above simultaneously:
 - If a tool is listed as `script = ...` (legacy delegation) with no
   corresponding `unscript`, prints a warning that manual cleanup may be
   required but still updates `enabled`.
+- If an enabled tool is no longer in `dotfm.toml`, dotfm cannot tell which
+  links belong to it, so `remove` deletes no link for it and leaves its links
+  on disk, takes the tool out of `enabled`, and prints that the links stay and
+  how to have dotfm delete them (restore the registry entry, `dotfm add
+  <tool>`, then `dotfm remove <tool>`). Under `--dry-run`, nothing is written,
+  the tool stays enabled, and the printed way is to restore the registry entry
+  and run `dotfm remove <tool>`.
 
 ### 7.4 `dotfm apply [tool...]`
 

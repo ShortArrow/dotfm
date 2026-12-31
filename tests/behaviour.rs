@@ -1213,20 +1213,104 @@ fn given_a_dangling_relative_link_into_the_dotfiles_folder_when_remove_then_it_i
     assert!(std::fs::symlink_metadata(world.at("a")).is_err());
 }
 
+fn world_where_bar_left_the_registry() -> World {
+    let world = World::applied(&["bar", "foo"]);
+    let only_foo = REGISTRY.split("[tools.bar]").next().unwrap();
+    std::fs::write(world.root.path().join("dotfm.toml"), only_foo).unwrap();
+    world
+}
+
+const LINKS_OF_BAR_STAY: [&str; 2] = [
+    "No link is deleted; links made for bar earlier stay on disk.",
+    "To have dotfm delete them, put bar's entry back in the registry, run `dotfm add bar`, then `dotfm remove bar`.",
+];
+const LINKS_OF_BAR_WOULD_STAY: [&str; 2] = [
+    "No link would be deleted; links made for bar earlier would stay on disk.",
+    "To have dotfm delete them, put bar's entry back in the registry first, then run `dotfm remove bar`.",
+];
+
 #[test]
-fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned()
-{
-    let world = World::applied(&["bar"]);
-    let registry = world.root.path().join("dotfm.toml");
-    std::fs::write(&registry, "[tools.foo]\n").unwrap();
+fn given_an_enabled_tool_gone_from_the_registry_when_remove_then_it_is_disabled_and_told_its_links_stay()
+ {
+    let world = world_where_bar_left_the_registry();
 
     let ran = world.run(&["remove", "bar"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert_eq!(ran.out.trim(), "not in registry anymore: bar");
+    assert_eq!(
+        ran.out.lines().collect::<Vec<_>>(),
+        [
+            "not in registry anymore: bar",
+            LINKS_OF_BAR_STAY[0],
+            LINKS_OF_BAR_STAY[1],
+            "disabled bar"
+        ],
+    );
     assert_eq!(ran.err, "");
     assert!(world.is_link("locked/c"));
     assert!(!world.config_text().contains("\"bar\""));
+    assert!(world.config_text().contains("\"foo\""));
+    assert!(world.is_link("a") && world.is_link("sub/b"));
+
+    std::fs::write(world.root.path().join("dotfm.toml"), REGISTRY).unwrap();
+    let before_add = world.run(&["remove", "bar"]);
+    assert_eq!(before_add.out.trim(), "not enabled: bar", "{before_add:?}");
+    assert!(world.is_link("locked/c"));
+
+    let added = world.run(&["add", "bar"]);
+    let removed = world.run(&["remove", "bar"]);
+
+    assert_eq!((added.code, removed.code), (0, 0), "{added:?} {removed:?}");
+    assert!(!world.is_link("locked/c"), "{removed:?}");
+}
+
+#[test]
+fn given_an_enabled_tool_gone_from_the_registry_when_dry_run_remove_then_it_would_be_disabled_and_nothing_changes()
+ {
+    let world = world_where_bar_left_the_registry();
+    let before = world.config_text();
+
+    let ran = world.run(&["--dry-run", "remove", "bar"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(
+        ran.out.lines().collect::<Vec<_>>(),
+        [
+            "not in registry anymore: bar",
+            LINKS_OF_BAR_WOULD_STAY[0],
+            LINKS_OF_BAR_WOULD_STAY[1],
+            "would disable bar"
+        ],
+    );
+    assert_eq!(ran.err, "");
+    assert!(world.is_link("locked/c"));
+    assert_eq!(world.config_text(), before);
+    assert!(world.is_link("a") && world.is_link("sub/b"));
+
+    std::fs::write(world.root.path().join("dotfm.toml"), REGISTRY).unwrap();
+    let removed = world.run(&["remove", "bar"]);
+
+    assert_eq!(removed.code, 0, "{removed:?}");
+    assert!(!world.is_link("locked/c"), "{removed:?}");
+}
+
+#[test]
+fn given_one_of_two_tools_gone_from_the_registry_when_remove_both_then_the_other_is_removed_as_usual()
+ {
+    let world = world_where_bar_left_the_registry();
+
+    let ran = world.run(&["remove", "bar", "foo"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(ran.out.contains(LINKS_OF_BAR_STAY[0]), "{ran:?}");
+    assert!(ran.out.contains(LINKS_OF_BAR_STAY[1]), "{ran:?}");
+    assert!(ran.out.contains("not in registry anymore: bar"), "{ran:?}");
+    assert!(ran.out.contains("disabled bar"), "{ran:?}");
+    assert!(ran.out.contains("disabled foo"), "{ran:?}");
+    assert!(world.is_link("locked/c"));
+    assert!(!world.is_link("a") && !world.is_link("sub/b"));
+    assert!(!world.config_text().contains("\"bar\""));
+    assert!(!world.config_text().contains("\"foo\""));
 }
 
 #[test]

@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints twelve, of 229 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints twelve, of 230 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -168,7 +168,9 @@ Not applicable to this program: network (it uses none) and a second device (each
 | R16 | a destination is a link whose path begins with the dotfiles folder and leaves it again through a folder that does not exist | `remove foo` | that link is kept and named as pointing outside; exit 2 | `given_a_dangling_link_that_leaves_the_dotfiles_folder_again_when_remove_then_it_is_kept` (held on Linux and macOS only) | as Then |
 | R17 | a destination is a link of the user's own with a relative path whose target is gone; counted from the folder `dotfm` is started in, the path would lead into the dotfiles folder | `remove foo`, started inside the dotfiles folder | that link is kept and named as pointing outside; exit 2 | `given_a_dangling_relative_link_of_the_users_when_remove_inside_the_dotfiles_folder_then_it_is_kept` | as Then |
 | R18 | a destination is a link with a relative path that leads from its own folder into the dotfiles folder, to a file that is gone | `remove foo`, started in another folder | the link is deleted | `given_a_dangling_relative_link_into_the_dotfiles_folder_when_remove_then_it_is_deleted` | as Then |
-| R7 | enabled tool no longer in the registry | `remove bar` | disabled; told that its links cannot be found and stay on disk | none (differs today) | **D9** disabled with "not in registry anymore"; no word that the links stay; shown by `given_an_enabled_tool_gone_from_the_registry_when_remove_then_today_its_links_stay_unmentioned` |
+| R7 | enabled tool no longer in the registry, with its link on disk | `remove bar` | prints that bar is not in the registry anymore, that no link is deleted and links made for bar earlier stay on disk, and how to have dotfm delete them, then "disabled bar"; bar is out of the enabled list; its link stays on disk; exit 0 | `given_an_enabled_tool_gone_from_the_registry_when_remove_then_it_is_disabled_and_told_its_links_stay` | as Then |
+| R19 | enabled tool no longer in the registry, with its link on disk | `--dry-run remove bar` | prints that bar is not in the registry anymore, that no link would be deleted and links made for bar earlier would stay on disk, and how to have dotfm delete them, then "would disable bar"; config and link untouched; exit 0 | `given_an_enabled_tool_gone_from_the_registry_when_dry_run_remove_then_it_would_be_disabled_and_nothing_changes` | as Then |
+| R20 | two tools enabled and applied, bar is the tool the registry no longer has, and foo is still there | `remove bar foo` | for bar, prints the same note as in R7, with the way to have its links deleted, deletes none of bar's links, and disables bar; foo's links are deleted and foo is disabled; exit 0 | `given_one_of_two_tools_gone_from_the_registry_when_remove_both_then_the_other_is_removed_as_usual` | as Then |
 | R8 | registry missing or damaged | `remove foo` | error; config untouched | `given_no_registry_when_remove_then_error_and_the_config_is_kept` | as Then |
 | R9 | tool with `script` and no `unscript` | `remove foo` | warning that manual cleanup may be needed; a tool without `script` gets no warning | `given_a_tool_with_script_and_no_unscript_when_remove_then_manual_cleanup_is_warned` | as Then |
 | R10 | two tools named, the second fails part-way | `remove foo bar` | config matches what was really removed: `foo` is disabled, and `bar`, whose link could not be deleted, stays enabled; exit 1 | `given_the_second_tool_fails_when_remove_two_then_only_the_first_is_disabled` | as Then |
@@ -242,7 +244,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D9 | R7 | `remove` of a tool dropped from the registry leaves its links without saying so |
 | D8 | I6 | `init --force` empties the enabled list and leaves the links, without saying so |
 | D7 | A9, S5 | a tool not for this OS can be enabled, and `status` then fails for good |
 | D4 | I3, S8 | the error tells the user to run `init` when `init` is what failed or cannot help |

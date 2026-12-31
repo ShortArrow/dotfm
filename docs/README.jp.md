@@ -68,7 +68,7 @@ dotfm apply
 |---|---|
 | `dotfm init` | `~/.config/dotfm/config.toml` を作成し、dotfiles リポのパスを記録する。 |
 | `dotfm add <tool>...` | このマシンの enabled リストにツールを追加する。 |
-| `dotfm remove <tool>...` | ツールを外す：symlink を撤去し、enabled リストから削除する。 |
+| `dotfm remove <tool>...` | ツールを外す：レジストリに定義された symlink を撤去し、enabled リストから削除する。レジストリにないツールのリンクは削除しない。 |
 | `dotfm apply [tool...]` | 有効ツールの symlink を作成/更新する。冪等。 |
 | `dotfm status` | 有効ツールの一覧と、各 symlink が同期しているかを表示する。 |
 | `dotfm list` | dotfiles リポの `dotfm.toml` に定義された全ツールを表示する。 |
