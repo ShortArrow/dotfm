@@ -208,10 +208,10 @@ Existing managers do not solve all of the above simultaneously:
   slash at its end, with `..`, on Windows with a short name, and in other
   letter case where the system ignores letter case. This holds for `apply`,
   `status`, `diff`, `doctor` and `remove`. When something moved aside is moved
-  back, it keeps the name it had. The name written in `dotfm.toml` is used
-  instead when a folder can be entered but not listed on any system. On macOS,
-  it is also used when the two names differ beyond letter case, such as in
-  accent storage.
+  back, it keeps the name it had. On any system, the name written in
+  `dotfm.toml` is used instead when the folder can be entered but not listed.
+  On macOS, it is also used when the name in `dotfm.toml` and the name stored
+  on disk differ in more than letter case, such as in how an accent is stored.
 - Before changing anything, every link of the tool is inspected. If any
   link would abort (missing source, occupied destination, occupied `.bak`
   path, a parent folder that cannot be created because a file is in its
