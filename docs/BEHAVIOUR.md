@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints sixteen, of 293 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints sixteen, of 315 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -199,6 +199,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P67 | Windows only: the destination folder is a relative link with `..` inside a junction, and leads to a folder of the dotfiles folder with another file | `apply --force` | error names the destination; file stays; exit 1 | `given_a_link_in_a_junction_leads_to_another_dotfiles_file_when_apply_force_then_it_is_kept` (windows) | as Then |
 | P68 | The destination folder is a symlink or junction from outside into the dotfiles folder, and a link made there by an earlier `apply` is there | `apply --relink` | the link is made again, exit 0 | `given_a_link_apply_made_in_a_linked_dotfiles_folder_when_apply_relink_then_it_is_made_again` | as Then |
 | P69 | destination folder is a symlink or junction from outside into the dotfiles folder, and a link made there by an earlier `apply` is there; then the dotfiles folder got another name, and the user pointed the folder link at the new name | `apply` | the broken link is updated; exit 0 | `given_the_dotfiles_folder_got_another_name_when_apply_then_its_own_link_in_it_is_updated` | as Then |
+| P70 | the `dotfiles_root` reaches the dotfiles folder through a link, a second link beside the first or with the same name in another folder leads to the same dotfiles folder, and the destination goes through the second link with another file there | `apply --force` | error names the destination; the file stays; exit 1 | `given_a_second_link_to_the_dotfiles_beside_the_first_when_apply_force_then_its_file_is_kept` | as Then |
 
 ## `remove`
 
