@@ -2074,21 +2074,32 @@ fn given_a_config_that_does_not_parse_when_list_with_a_dotfiles_flag_then_no_too
 }
 
 #[test]
-fn given_applied_links_when_diff_names_an_unknown_tool_then_today_nothing_is_said_about_it() {
+fn given_applied_links_when_diff_names_an_unknown_tool_then_error_and_nothing_is_compared() {
     let world = World::applied(&["foo"]);
 
-    let ran = world.run(&["diff", "nosuch"]);
-    let plain = world.run(&["diff"]);
+    for args in [&["diff", "nosuch"][..], &["diff", "foo", "nosuch"]] {
+        let ran = world.run(args);
 
-    assert_eq!(ran.code, 0, "{ran:?}");
+        assert_eq!(ran.code, 1, "{ran:?}");
+        assert_eq!(ran.out, "", "{ran:?}");
+        assert!(ran.err.contains("unknown tool `nosuch`"), "{ran:?}");
+        assert!(ran.err.contains("bar, "), "{ran:?}");
+    }
+}
+
+#[test]
+fn given_an_enabled_tool_gone_from_the_registry_when_diff_names_it_then_it_is_named_as_missing() {
+    let world = World::enabled(&["foo", "retired"]);
+
+    let ran = world.run(&["diff", "retired"]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
     assert_eq!(ran.err, "", "{ran:?}");
-    let without_the_verdict: Vec<&str> = plain
-        .out
-        .lines()
-        .filter(|l| !l.contains("all enabled links in sync"))
-        .collect();
-    assert_eq!(ran.out.lines().collect::<Vec<_>>(), without_the_verdict);
-    assert!(plain.out.contains("all enabled links in sync"), "{plain:?}");
+    assert!(
+        ran.out
+            .contains("retired: enabled but missing from registry"),
+        "{ran:?}"
+    );
 }
 
 #[test]
