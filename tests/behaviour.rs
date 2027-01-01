@@ -4415,3 +4415,50 @@ fn given_a_relative_dotfiles_root_and_a_link_of_the_user_when_apply_force_then_i
         assert_eq!(world.target("dots/other/c"), target, "{ran:?}");
     }
 }
+
+#[test]
+fn given_an_absolute_link_of_the_user_into_the_dotfiles_or_broken_when_apply_then_it_is_replaced() {
+    let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
+    let other = world.root.path().join("other");
+    std::fs::write(other.join("real"), "the user's").unwrap();
+    for target in [other.join("real"), world.at("gone")] {
+        link_by_hand(&target, &other.join("c"));
+
+        let ran = world.run(&["apply"]);
+
+        assert_eq!(ran.code, 0, "{ran:?}");
+        assert_eq!(marked(&ran.out, "upd"), 1, "{ran:?}");
+        assert_eq!(
+            std::fs::read_to_string(other.join("c")).unwrap(),
+            "c from dotfiles"
+        );
+        assert!(!other.join("c.bak").exists(), "{ran:?}");
+        std::fs::remove_file(other.join("c")).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(other.join("real")).unwrap(),
+        "the user's"
+    );
+}
+
+#[test]
+fn given_a_link_apply_made_that_it_cannot_tell_when_apply_then_the_error_says_how_to_go_on() {
+    let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
+    let link = world.root.path().join("other/c");
+    std::fs::write(world.at("outside"), "outside").unwrap();
+    link_by_hand(&world.at("outside"), &link);
+
+    let refused = world.run(&["apply"]);
+
+    assert_the_error_says_it_is_in_the_dotfiles_folder(&refused, "/locked/c");
+    assert!(refused.err.contains("delete the link"), "{refused:?}");
+    std::fs::remove_file(&link).unwrap();
+    let again = world.run(&["apply"]);
+    assert_eq!(again.code, 0, "{again:?}");
+
+    std::fs::remove_file(&link).unwrap();
+    std::fs::write(&link, "a file").unwrap();
+    let file = world.run(&["apply"]);
+    assert_the_error_says_it_is_in_the_dotfiles_folder(&file, "/locked/c");
+    assert!(!file.err.contains("delete"), "{file:?}");
+}
