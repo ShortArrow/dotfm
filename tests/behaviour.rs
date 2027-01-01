@@ -1903,14 +1903,31 @@ fn given_a_tool_not_for_this_os_when_doctor_all_or_named_then_today_its_script_r
 }
 
 #[test]
-fn given_only_a_tool_not_for_this_os_when_diff_then_today_its_links_are_called_in_sync() {
+fn given_only_a_tool_not_for_this_os_when_diff_then_it_says_so_and_nothing_is_called_in_sync() {
     let world = World::enabled(&["elsewhere"]);
+
+    for args in [&["diff"][..], &["diff", "elsewhere"]] {
+        let ran = world.run(args);
+
+        assert_eq!(ran.code, 0, "{ran:?}");
+        let (_, link_drift) = ran.out.split_once("link drift\n").unwrap();
+        let lines: Vec<&str> = link_drift.lines().collect();
+        assert_eq!(lines.len(), 2, "{ran:?}");
+        assert_eq!(lines[0], "elsewhere:", "{ran:?}");
+        assert!(lines[1].ends_with("  not for this OS"), "{ran:?}");
+    }
+}
+
+#[test]
+fn given_a_tool_not_for_this_os_and_an_applied_one_when_diff_then_the_checked_links_are_in_sync() {
+    let world = World::applied(&["elsewhere", "foo"]);
 
     let ran = world.run(&["diff"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
+    let named = "elsewhere:\n  skip   not for this OS\n";
+    assert!(ran.out.contains(named), "{ran:?}");
     assert!(ran.out.contains("all enabled links in sync"), "{ran:?}");
-    assert!(!ran.out.contains("elsewhere"), "{ran:?}");
 }
 
 #[test]

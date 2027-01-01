@@ -277,7 +277,9 @@ Three drift layers, printed in order:
 2. **Link drift**: per-link state for each enabled tool, or only the named
    tools, enabled or not, when names are given. Reports `expected ↔ actual` for
    `WrongLink`, marks file/directory `conflict`s. A link whose source is gone is
-   marked `gone` with the missing source, whatever is at the destination.
+   marked `gone` with the missing source, whatever is at the destination. A tool
+   not for this OS is named as such instead of having its links checked; it is
+   no drift. When no tool was checked, nothing is said to be in sync.
 3. **Content drift** (with `--content`): for each `ExistingFile` conflict,
    prints a unified diff between the source file and the destination.
    Binary files are detected via NUL-byte heuristic and skipped.

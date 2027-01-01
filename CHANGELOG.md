@@ -25,6 +25,10 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `dotfm diff` leaving out enabled tools that are not for this OS, and
+  saying "all enabled links in sync" when it had checked no tool. It now
+  names each such tool as not for this OS, as `dotfm status` does. The exit
+  code does not change.
 - Fixed `dotfm doctor <tool>` saying nothing when the tool has no doctor
   script for this OS. It now prints a line that says so. The exit code does
   not change.
