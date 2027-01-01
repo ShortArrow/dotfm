@@ -133,7 +133,7 @@ fn apply_tool(
             Change::Updated => icons.relink,
             Change::BackedUpAndReplaced => icons.backup,
             Change::Removed => icons.removed,
-            Change::Skipped { .. } => icons.skipped,
+            Change::Absent | Change::Skipped { .. } => icons.skipped,
         };
         println!("  {badge}  {}", item.dst.display());
     }
