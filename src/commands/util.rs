@@ -21,7 +21,14 @@ pub fn effective_root(cfg: &Config, override_: Option<&Path>) -> Result<PathBuf>
         .ok_or_else(|| Error::DotfilesRootUnknown.into())
 }
 
-pub fn sorted_keys(reg: &Registry) -> String {
+pub fn unknown_tool(reg: &Registry, name: &str) -> Error {
+    Error::UnknownTool {
+        name: name.to_string(),
+        available: sorted_keys(reg),
+    }
+}
+
+fn sorted_keys(reg: &Registry) -> String {
     let mut keys: Vec<&String> = reg.tools.keys().collect();
     keys.sort();
     keys.iter()

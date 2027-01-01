@@ -37,6 +37,11 @@ pub fn run(
     let current_os = Os::current();
     let enabled = cfg.enabled();
 
+    let is_known = |name: &String| reg.tools.contains_key(name) || enabled.contains(name);
+    if let Some(name) = tools_filter.iter().find(|name| !is_known(name)) {
+        return Err(super::util::unknown_tool(&reg, name).into());
+    }
+
     let mut any_drift = false;
 
     // ---- Layer 1: registry drift ----

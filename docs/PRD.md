@@ -274,16 +274,22 @@ Three drift layers, printed in order:
 
 1. **Registry drift**: enabled tools missing from the registry, or registry
    tools available on this OS but not in `enabled` (informational).
-2. **Link drift**: per-link state for each enabled tool. Reports
-   `expected ↔ actual` for `WrongLink`, marks file/directory `conflict`s.
-   A link whose source is gone is marked `gone` with the missing source,
-   whatever is at the destination.
+2. **Link drift**: per-link state for each enabled tool, or only the named
+   tools, enabled or not, when names are given. Reports `expected ↔ actual` for
+   `WrongLink`, marks file/directory `conflict`s. A link whose source is gone is
+   marked `gone` with the missing source, whatever is at the destination.
 3. **Content drift** (with `--content`): for each `ExistingFile` conflict,
    prints a unified diff between the source file and the destination.
    Binary files are detected via NUL-byte heuristic and skipped.
 
-Exit code: 0 if no drift in layers 2/3, 1 otherwise. Layer 1
-"available, not enabled" is **informational**, not drift.
+A name that is neither in `dotfm.toml` nor in `enabled` stops the command before
+anything is compared. The error names it and lists the tools of `dotfm.toml`,
+and the exit code is 1. A name that is in `enabled` but no longer in
+`dotfm.toml` is reported as registry drift instead, and the exit code is 1.
+
+Exit code: 0 if every enabled tool is in the registry and there is no drift in
+layers 2/3, 1 otherwise. Layer 1 "available, not enabled" is **informational**,
+not drift.
 
 ### 7.8 `dotfm doctor [tool...] [--all] [--no-generic]`
 

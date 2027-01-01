@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints sixteen, of 317 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints sixteen, of 320 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -271,7 +271,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | L7 | `enabled = "foo"` | `list` | the same error as A11; no tool is listed; exit 1 | `given_enabled_is_a_string_when_list_then_the_key_and_its_type_are_named` | as Then |
 | F1 | applied, and every tool of the registry is enabled | `diff` | registry drift and link drift, each said to be in sync; exit 0 | `given_applied_links_when_diff_then_both_layers_are_shown_in_sync_and_exit_is_0`, `diff_reports_each_layer` (unix) | as Then |
 | F2 | occupied by a file | `diff --content` | the difference between the file and the source | `given_a_file_at_a_destination_when_diff_content_then_the_difference_to_the_source_is_shown`, `given_text_files_when_diff_content_then_nothing_is_called_binary_and_no_conflict_means_no_diff`, `diff_content_flag_shows_unified_diff` (unix) | as Then |
-| F3 | applied | `diff nosuch` | error: unknown tool | none (differs today) | **D13** prints what `diff` prints without the line that says the links are in sync, and no word about `nosuch`; exit 0; shown by `given_applied_links_when_diff_names_an_unknown_tool_then_today_nothing_is_said_about_it` |
+| F3 | applied | `diff nosuch`, `diff foo nosuch` | The error names the unknown tool and lists the tools of the registry; nothing is compared, and the command exits 1, including when a known tool is named with it. | `given_applied_links_when_diff_names_an_unknown_tool_then_error_and_nothing_is_compared` | as Then |
 | F4 | `bar` not enabled | `diff bar` | shows the links enabling it would need as missing; exit 1 | `given_a_tool_that_is_not_enabled_when_diff_names_it_then_the_links_it_would_need_are_shown` | as Then |
 | F5 | applied `foo`; other tools of the registry are not enabled | `diff` | each tool that is for this OS and not enabled is named as available; that is no drift; exit 0 | `given_a_tool_that_is_not_enabled_when_diff_then_it_is_named_as_available_and_exit_is_0` | as Then |
 | F6 | enabled, links never made | `diff` | each link is named as missing; nothing is said to be in sync; exit 1 | `given_links_never_made_when_diff_then_each_is_named_missing_and_nothing_is_called_in_sync` | as Then |
@@ -282,6 +282,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | F11 | occupied by a file, and the source was deleted | `diff --content` | the link is marked gone and not as a conflict; no diff is tried against the missing source; nothing on stderr; exit 1 | `given_a_source_that_is_gone_and_a_file_in_the_way_when_diff_content_then_no_diff_is_tried` | as Then |
 | F12 | `enabled = "foo"` | `diff` | the same error as A11; exit 1 | `given_enabled_is_a_string_when_diff_then_the_key_and_its_type_are_named` | as Then |
 | F13 | only an unsupported tool enabled | `diff` | says that the tool is not for this OS, does not examine its links, and does not call them in sync | none (differs today) | **D20** says all enabled links are in sync and exits 0; shown by `given_only_a_tool_not_for_this_os_when_diff_then_today_its_links_are_called_in_sync` |
+| F14 | An enabled tool is no longer in the registry. | `diff retired` | It is reported as enabled but missing from the registry, not as an unknown tool, and the command exits 1. | `given_an_enabled_tool_gone_from_the_registry_when_diff_names_it_then_it_is_named_as_missing` | as Then |
 | C1 | applied | `doctor` | home, config folder and root, one line each, all ok; on Windows also Developer Mode, on or off as the machine has it; exit 0, or 1 on Windows with Developer Mode off | `given_applied_links_when_doctor_then_the_environment_and_the_root_are_reported` (the test reads the machine's setting and expects the half that applies; it does not switch the setting) | as Then |
 | C2 | tool without a doctor script | `doctor foo` | says the tool has no doctor script | none (differs today) | **D13** prints exactly what plain `doctor` prints, with the same exit code, and no word about `foo`; shown by `given_a_tool_without_doctor_script_when_doctor_names_it_then_today_nothing_is_said_about_it` |
 | C3 | unknown tool | `doctor nosuch` | "not in registry"; exit 1 | `given_an_unknown_tool_when_doctor_names_it_then_it_says_not_in_registry_and_exit_is_1` | as Then |
@@ -325,5 +326,5 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | D19 | R21 | a tool's old link stays unreported when its registry entry returns with another destination |
 | D20 | F13 | an enabled tool not for this OS is omitted from `diff`, which, when nothing else differs, says all enabled links are in sync and exits 0 |
 | D21 | C13 | the tool is said to be not for this OS, but its doctor script still runs; exit 2 if the script fails |
-| D13 | F3, C2 | `diff nosuch` and `doctor <tool without script>` print nothing and exit 0 |
+| D13 | C2 | `doctor <tool without script>` says nothing about the tool, and its exit code is that of plain `doctor`. |
 | D14 | X6 | `--verbose` prints nothing more than a run without it |
