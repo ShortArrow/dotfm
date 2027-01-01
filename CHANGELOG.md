@@ -25,6 +25,10 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `dotfm apply` saying that a tool is not enabled when its name is not
+  in `dotfm.toml` at all, for example after a typing mistake. The error now
+  says that the tool is unknown and lists the tools in `dotfm.toml`, as
+  `dotfm add` does. The exit code does not change.
 - Fixed `dotfm diff` leaving out enabled tools that are not for this OS, and
   saying "all enabled links in sync" when it had checked no tool. It now
   names each such tool as not for this OS, as `dotfm status` does. The exit

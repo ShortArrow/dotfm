@@ -1060,12 +1060,14 @@ fn given_a_tool_that_is_not_enabled_when_apply_names_it_then_error_and_no_link()
     let world = World::enabled(&["foo"]);
     let before = world.config_text();
 
-    let ran = world.run(&["apply", "bar"]);
+    for args in [&["apply", "bar"][..], &["apply", "bar", "nosuch"]] {
+        let ran = world.run(args);
 
-    assert_eq!(ran.code, 1, "{ran:?}");
-    assert!(ran.err.contains("`bar` is not enabled"), "{ran:?}");
-    assert!(!world.is_link("a") && !world.is_link("locked/c"));
-    assert_eq!(world.config_text(), before);
+        assert_eq!(ran.code, 1, "{ran:?}");
+        assert!(ran.err.contains("`bar` is not enabled"), "{ran:?}");
+        assert!(!world.is_link("a") && !world.is_link("locked/c"));
+        assert_eq!(world.config_text(), before);
+    }
 }
 
 #[test]
@@ -1082,7 +1084,7 @@ fn given_an_unknown_name_when_apply_names_it_then_error_lists_the_tools_and_no_l
         assert_eq!(ran.code, 1, "{ran:?}");
         let listed = "unknown tool `nosuch`. available: bar, checked";
         assert!(ran.err.contains(listed), "{ran:?}");
-        assert!(!world.is_link("a"), "{ran:?}");
+        assert!(!world.is_link("a") && !world.is_link("locked/c"), "{ran:?}");
     }
 }
 

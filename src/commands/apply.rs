@@ -48,6 +48,9 @@ pub fn run_with(
     } else {
         for t in tools_filter {
             if !enabled.contains(t) {
+                if !reg.tools.contains_key(t) {
+                    return Err(super::util::unknown_tool(&reg, t).into());
+                }
                 return Err(Error::NotEnabled { name: t.clone() }.into());
             }
         }

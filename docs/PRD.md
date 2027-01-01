@@ -175,6 +175,11 @@ Existing managers do not solve all of the above simultaneously:
 
 - Default: apply all tools in `enabled`.
 - Argument form: apply only the specified tools (each must appear in `enabled`).
+- A name that is neither in `dotfm.toml` nor in `enabled` stops the command
+  before any link is made, and the error lists the tools in `dotfm.toml`. A name
+  that is in `dotfm.toml` but not in `enabled` stops it too, and the error says
+  that the tool is not enabled. When several names are given, the first such
+  name determines the error.
 - For each tool, for each declared link:
   1. Inspect current state of the destination (missing / correct link / wrong
      link / existing file / existing directory).

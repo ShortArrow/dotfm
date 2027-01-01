@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints sixteen, of 321 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints sixteen, of 322 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -133,8 +133,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P1 | fresh | `apply` | told nothing is enabled and how to enable; exit 0 | `given_a_fresh_config_when_apply_then_it_says_nothing_is_enabled_and_how_to_enable` | as Then |
 | P2 | enabled | `apply` | each link is made and named | `given_an_enabled_tool_when_apply_then_each_link_is_made_and_named`, `init_add_apply_status_remove_flow` (unix) | as Then |
 | P3 | applied | `apply` again | every link reported as already correct; nothing changes | `given_applied_links_when_apply_again_then_each_is_reported_correct_and_nothing_changes`, `init_add_apply_status_remove_flow` (unix) | as Then |
-| P4 | enabled `foo`, `bar` not enabled | `apply bar` | error: not enabled; nothing changes | `given_a_tool_that_is_not_enabled_when_apply_names_it_then_error_and_no_link` | as Then |
-| P5 | enabled | `apply nosuch` | error says the tool is unknown | none (differs today) | **D15** the error says the tool is not enabled, the words a known tool gets; no link is made; shown by `given_an_unknown_name_when_apply_names_it_then_today_the_error_says_not_enabled` |
+| P4 | enabled `foo`, `bar` not enabled | `apply bar`, `apply bar nosuch` | error: not enabled; nothing changes | `given_a_tool_that_is_not_enabled_when_apply_names_it_then_error_and_no_link` | as Then |
+| P5 | enabled `foo`, `bar` not enabled | `apply nosuch`, `apply foo nosuch`, `apply foo nosuch bar` | error says that the tool is unknown and lists the tools in `dotfm.toml`; no link is made, also for the other names given; exit 1 | `given_an_unknown_name_when_apply_names_it_then_error_lists_the_tools_and_no_link` | as Then |
 | P6 | occupied | `apply` | error names the file and `--force`; the file is untouched | `given_a_file_at_a_destination_when_apply_then_the_file_and_force_are_named_and_the_file_kept` | as Then |
 | P7 | occupied at the second of two links | `apply` | no link of the tool is made; every blocked link is named | `apply_creates_no_link_when_a_later_destination_is_occupied`, `apply_names_every_blocked_link` | as Then |
 | P8 | occupied | `apply --force` | the file moves to `<dst>.bak`; the link is made | `given_a_file_at_a_destination_when_apply_force_then_it_moves_to_bak_and_the_link_is_made`, `ensure_force_backs_up_when_no_backup_exists` (the move to the backup only) | as Then |
@@ -323,7 +323,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | Id | Rows | What the user meets |
 |---|---|---|
 | D4 | I3, S8 | the error tells the user to run `init` when `init` is what failed or cannot help |
-| D15 | P5 | `apply` with an unknown name says "not enabled", where `add` says the tool is unknown and lists the tools |
 | D17 | P13 | on Linux and macOS, a file where a folder is needed gives "Not a directory" for the destination, not the name of the file in the way |
 | D19 | R21 | a tool's old link stays unreported when its registry entry returns with another destination |
 | D21 | C13 | the tool is said to be not for this OS, but its doctor script still runs; exit 2 if the script fails |
