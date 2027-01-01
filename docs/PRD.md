@@ -213,22 +213,24 @@ Existing managers do not solve all of the above simultaneously:
   On macOS, it is also used when the name in `dotfm.toml` and the name stored
   on disk differ in more than letter case, such as in how an accent is stored.
 - A symlink or junction outside the dotfiles folder can itself lead into the
-  dotfiles folder, and the folder of a destination can be reached through it.
-  A file, folder or link at that destination is then part of the dotfiles
-  folder. At such a destination, `apply` never replaces a file, a folder, a
-  relative link, or a link with an absolute path to something that exists
-  outside the dotfiles folder. It stops the tool with an error naming the
-  destination, with or without `--force`, and exits 1. Two of these cause no
-  error: the source itself, and a relative link that leads to the source; they
-  are kept and reported as `ok`, also with `--relink`. A link there with an
-  absolute path is treated as made by dotfm when it leads into the dotfiles
-  folder or is broken. `apply` updates it when it does not lead to the source,
-  and `--relink` re-creates it. When nothing is at the destination, the link
-  is made. Links on the path to `dotfiles_root`, `$HOME`, or `$USERPROFILE` do
-  not count. The rule does not stop a user whose home folder is the dotfiles
-  folder. An earlier link in the same run, made by this tool or another, can
-  make the folder a link. The error comes after that link was made, and the
-  link stays. `--dry-run` does not report the error in that case.
+  dotfiles folder, and the folder of a destination can be reached through it. A
+  file, folder or link at that destination is then part of the dotfiles folder.
+  At such a destination, `apply` never replaces a file, a folder, or a link that
+  is not treated as made by dotfm. It stops the tool with an error naming the
+  destination, with or without `--force`, and exits 1. The other tools of the
+  run are still applied. Two of these cause no error: the source itself, and a
+  link that leads to the source and is not treated as made by dotfm; they are
+  kept and reported as `ok`, also with `--relink`. A link there is treated as
+  made by dotfm when its path is absolute and it is broken; when its path is
+  absolute and a folder on that path holds `dotfm.toml`; or when its path is
+  relative, it is broken, and the path begins with a relative `dotfiles_root`.
+  `apply` updates it when it does not lead to the source, and `--relink`
+  re-creates it. When nothing is at the destination, the link is made. Links on
+  the path to `dotfiles_root`, `$HOME`, or `$USERPROFILE` do not count. The rule
+  does not stop a user whose home folder is the dotfiles folder. An earlier link
+  in the same run, made by this tool or another, can make the folder a link. The
+  error comes after that link was made, and the link stays. `--dry-run` does not
+  report the error in that case.
 - Before changing anything, every link of the tool is inspected. If any
   link would abort (missing source, occupied destination, occupied `.bak`
   path, a parent folder that cannot be created because a file is in its

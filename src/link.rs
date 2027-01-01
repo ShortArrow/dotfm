@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use crate::error::Error;
+use crate::registry;
 
 /// Bounds link following so a loop of links ends.
 const MOST_LINKS_FOLLOWED: usize = 64;
@@ -276,19 +277,20 @@ fn is_linked_into(places: Places, entry: &Path) -> bool {
         })
 }
 
-/// Whether `entry` is taken for a link dotfm made. Its path is absolute, or on Windows starts with
-/// a backslash without a drive letter, and it leads into the dotfiles folder or is broken.
+/// Whether `entry` is treated as a link made by dotfm.
+/// An absolute link is broken, or has the registry file in a folder on its written path.
+/// A relative link is broken and starts with a relative `dotfiles_root`, as written by `apply`.
+/// On Windows, a drive-less path beginning with `\` is absolute.
 fn is_made_by_dotfm(places: Places, entry: &Path) -> bool {
     let Ok(written) = fs::read_link(entry) else {
         return false;
     };
-    let is_inside = || {
-        let root = as_the_system_spells_it(places.dotfiles_root);
-        root.is_some_and(|root| {
-            as_the_system_spells_it(&written).is_some_and(|target| target.starts_with(root))
-        })
-    };
-    written.has_root() && (fs::metadata(&written).is_err() || is_inside())
+    let is_broken = fs::metadata(entry).is_err();
+    if !written.has_root() {
+        return is_broken && written.starts_with(places.dotfiles_root);
+    }
+    let holds_a_registry = |folder: &Path| folder.join(registry::FILE_NAME).is_file();
+    is_broken || written.ancestors().any(holds_a_registry)
 }
 
 fn is_the_same_link(a: &Path, b: &Path) -> bool {

@@ -25,17 +25,19 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
-- Fixed `apply` replacing other files in the dotfiles folder. This happened
-  when the folder of a destination was a link into the dotfiles folder. `apply
-  --force` moved the file or folder there to `.bak`, and plain `apply`
-  replaced a link there without a backup, both with exit code 0. Now `apply`
-  keeps a file, a folder, a relative link, or an absolute link to something
-  that exists outside the dotfiles folder, and stops with an error naming the
-  destination, with or without `--force`, with exit code 1. The source itself,
-  or a relative link that leads to the source, is also kept, without an error.
-  A link on the path to `$HOME`, `$USERPROFILE` or `dotfiles_root` does not
-  count. A link there with an absolute path that leads into the dotfiles
-  folder, or is broken, is treated as made by dotfm and is still updated.
+- Fixed `apply` replacing other files in the dotfiles folder. This happened when
+  the folder of a destination was a link into the dotfiles folder. `apply
+  --force` moved the file or folder there to `.bak`, and plain `apply` replaced
+  a link there without a backup, both with exit code 0. Now `apply` keeps a
+  file, a folder, or a link that is not treated as made by dotfm, and stops with
+  an error naming the destination, with or without `--force`, with exit code 1.
+  The other tools of the run are still applied. The source itself, or a link
+  that leads to the source and is not treated as made by dotfm, is also kept,
+  without an error. A link on the path to `$HOME`, `$USERPROFILE` or
+  `dotfiles_root` does not count. A link there is treated as made by dotfm when
+  its path is absolute and it is broken; when its path is absolute and a folder
+  on that path holds `dotfm.toml`; or when its path is relative, it is broken,
+  and the path begins with a relative `dotfiles_root`.
 - Fixed `apply` losing the source file when a destination folder was a link into
   the dotfiles folder. The destination was the source file itself, so `status`
   called it a conflict and `apply` suggested `--force`.
