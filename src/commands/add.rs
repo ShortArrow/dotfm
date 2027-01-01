@@ -6,7 +6,6 @@ use anyhow::Result;
 
 use crate::commands::apply;
 use crate::config::Config;
-use crate::error::Error;
 use crate::os::Os;
 use crate::registry;
 use crate::style::Icons;
@@ -26,11 +25,7 @@ pub fn run(
 
     for t in tools {
         if !reg.tools.contains_key(t) {
-            return Err(Error::UnknownTool {
-                name: t.clone(),
-                available: super::util::sorted_keys(&reg),
-            }
-            .into());
+            return Err(super::util::unknown_tool(&reg, t).into());
         }
     }
 
