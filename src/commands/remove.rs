@@ -75,6 +75,7 @@ fn remove_each(
             continue;
         };
 
+        let mut any_absent = false;
         for link in &tool.links {
             let resolved = link
                 .resolve(root, current_os, os::expand)
@@ -85,6 +86,11 @@ fn remove_each(
             for item in items {
                 match link::remove_if_ours(&item.src, &item.dst, root, dry_run)? {
                     Change::Removed => println!("  {}  {}", icons.removed, item.dst.display()),
+                    Change::Absent => {
+                        any_absent = true;
+                        let dst = item.dst.display();
+                        println!("  {}  {dst} ({dst} does not exist)", icons.skipped);
+                    }
                     Change::Skipped { reason } => {
                         any_skipped = true;
                         println!("  {}  {} ({reason})", icons.skipped, item.dst.display());
@@ -92,6 +98,11 @@ fn remove_each(
                     other => println!("  {other:?}  {}", item.dst.display()),
                 }
             }
+        }
+
+        if any_absent {
+            any_skipped = true;
+            tell_that_an_earlier_link_may_stay(t);
         }
 
         if tool.script.is_some() && tool.unscript.is_none() {
@@ -119,4 +130,10 @@ fn tell_that_its_links_stay(t: &str, dry_run: bool) {
             "To have dotfm delete them, put {t}'s entry back in the registry with the same destinations, run `dotfm add {t}`, then `dotfm remove {t}`."
         );
     }
+}
+
+fn tell_that_an_earlier_link_may_stay(tool: &str) {
+    println!(
+        "If dotfm.toml named an earlier destination for {tool}, a link made there may still be on disk. dotfm keeps no record of it; delete it by hand."
+    );
 }

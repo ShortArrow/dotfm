@@ -155,6 +155,10 @@ Existing managers do not solve all of the above simultaneously:
   `dotfiles_root`; otherwise it is kept and reported as pointing outside. A
   destination that is the source itself is never deleted, even when the source
   is itself a link.
+- When a destination does not exist, `remove` says once per tool that a link
+  made at an earlier destination may still be on disk and is to be deleted by
+  hand because dotfm keeps no record of the links it made; `--dry-run` says the
+  same.
 - Removes the tool from `enabled` in `config.toml`.
 - If a tool is listed as `script = ...` (legacy delegation) with no
   corresponding `unscript`, prints a warning that manual cleanup may be

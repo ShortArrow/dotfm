@@ -29,7 +29,11 @@ pub enum Change {
     Updated,
     BackedUpAndReplaced,
     Removed,
-    Skipped { reason: String },
+    /// Nothing is at the destination, so there was nothing to remove.
+    Absent,
+    Skipped {
+        reason: String,
+    },
 }
 
 /// Inspect the destination path relative to the expected source.
@@ -469,9 +473,7 @@ pub fn remove_if_ours(
     let entry = &as_it_stands_on_disk(dst);
     let meta = match fs::symlink_metadata(entry) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(Change::Skipped {
-                reason: format!("{} does not exist", dst.display()),
-            });
+            return Ok(Change::Absent);
         }
         other => other.with_context(|| format!("stat {}", dst.display()))?,
     };

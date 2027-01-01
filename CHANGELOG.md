@@ -25,6 +25,10 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `remove`: `remove` said only that the destination did not exist when a
+  tool's entry had been put back with another destination, and nothing said that
+  the old link stayed on disk. Now it says that a link made at an earlier
+  destination may still be on disk and is to be deleted by hand.
 - Fixed `apply` replacing other files in the dotfiles folder. This happened when
   the folder of a destination was a link into the dotfiles folder. `apply
   --force` moved the file or folder there to `.bak`, and plain `apply` replaced
