@@ -2150,15 +2150,39 @@ fn given_applied_links_when_doctor_then_the_environment_and_the_root_are_reporte
 }
 
 #[test]
-fn given_a_tool_without_doctor_script_when_doctor_names_it_then_today_nothing_is_said_about_it() {
+fn given_a_tool_without_doctor_script_when_doctor_names_it_then_it_says_so_and_it_is_no_fault() {
     let world = World::applied(&["foo"]);
+    let other_os = if cfg!(windows) { "linux" } else { "windows" };
+    let registry =
+        format!("{REGISTRY}\n[tools.other_os]\ndoctor.{other_os} = \"scripts/fail.sh\"\n");
+    std::fs::write(world.root.path().join("dotfm.toml"), registry).unwrap();
 
-    let named = world.run(&["doctor", "foo"]);
     let plain = world.run(&["doctor"]);
+    for name in ["foo", "other_os"] {
+        let named = world.run(&["doctor", name]);
 
-    assert_eq!(named.out, plain.out);
-    assert_eq!(named.err, plain.err);
-    assert_eq!(named.code, plain.code);
+        let added: Vec<&str> = named.out.lines().skip(plain.out.lines().count()).collect();
+        assert!(named.out.starts_with(&plain.out), "{named:?}");
+        assert_eq!(added.len(), 1, "{named:?}");
+        assert!(added[0].contains(name), "{named:?}");
+        assert!(added[0].contains("no doctor script"), "{named:?}");
+        assert_eq!(named.code, plain.code, "{named:?}");
+    }
+    let alone = world.run(&["doctor", "--no-generic", "foo"]);
+    assert_eq!(alone.code, 0, "{alone:?}");
+    assert_eq!(alone.out.lines().count(), 1, "{alone:?}");
+    assert!(alone.out.contains("no doctor script"), "{alone:?}");
+}
+
+#[test]
+fn given_tools_without_doctor_script_when_doctor_all_then_they_are_not_listed() {
+    let world = World::applied(&["foo", "checked"]);
+
+    let ran = world.run(&["doctor", "--all", "--no-generic"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(ran.out.contains("checked doctor passed"), "{ran:?}");
+    assert!(!ran.out.contains("foo"), "{ran:?}");
 }
 
 #[test]

@@ -304,6 +304,9 @@ not drift.
   - With no positional args, **no** tool scripts run (fast default).
   - With `<tool>...`, runs those tools' `doctor` scripts.
   - With `--all`, runs every enabled tool's `doctor` script.
+  - For a tool given by name that has no `doctor` script for this OS, a line
+    says so. This is no fault, and the exit code does not change. With `--all`,
+    such tools are left out without a line.
   - Scripts are run via `pwsh -NoLogo -NoProfile -File` on Windows and `bash`
     on Linux, the same convention as `script`.
 - Exit code: 0 healthy, 1 generic-check failed, 2 doctor script failed.

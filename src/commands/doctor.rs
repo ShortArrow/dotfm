@@ -61,10 +61,14 @@ pub fn run(
             had_failure = true;
             continue;
         };
-        let Some(doctor_map) = &tool.doctor else {
-            continue;
-        };
-        let Some(script_rel) = doctor_map.pick(current_os) else {
+        let script = tool.doctor.as_ref().and_then(|map| map.pick(current_os));
+        let Some(script_rel) = script else {
+            if !tools_filter.is_empty() {
+                println!(
+                    "{} {name}  {}  no doctor script for this OS",
+                    icons.tool_header, icons.skipped
+                );
+            }
             continue;
         };
 
