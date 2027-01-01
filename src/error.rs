@@ -43,4 +43,14 @@ pub enum Error {
         "replacing destination {path} would take away the source {src}; change the destination in dotfm.toml"
     )]
     DestinationHoldsSource { path: PathBuf, src: PathBuf },
+
+    #[error(
+        "destination {path} is in the dotfiles folder because it is reached through a linked folder; dotfm does not replace it; change the destination in dotfm.toml"
+    )]
+    DestinationInDotfiles { path: PathBuf },
+
+    #[error(
+        "destination {path} is in the dotfiles folder because it is reached through a linked folder; dotfm does not replace it; change the destination in dotfm.toml, or, if dotfm made the link, delete the link and run `dotfm apply` again"
+    )]
+    LinkInDotfiles { path: PathBuf },
 }

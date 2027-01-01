@@ -7,6 +7,8 @@ use serde::Deserialize;
 use crate::error::Error;
 use crate::os::Os;
 
+pub const FILE_NAME: &str = "dotfm.toml";
+
 /// Top-level `dotfm.toml` schema.
 #[derive(Debug, Deserialize)]
 pub struct Registry {
@@ -161,7 +163,7 @@ impl LinkSpec {
 
 /// Load `<root>/dotfm.toml`.
 pub fn load(dotfiles_root: &Path) -> Result<Registry> {
-    let path: PathBuf = dotfiles_root.join("dotfm.toml");
+    let path: PathBuf = dotfiles_root.join(FILE_NAME);
     if !path.is_file() {
         return Err(Error::RegistryMissing {
             path: dotfiles_root.to_path_buf(),

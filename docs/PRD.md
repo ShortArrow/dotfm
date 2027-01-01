@@ -212,6 +212,29 @@ Existing managers do not solve all of the above simultaneously:
   `dotfm.toml` is used instead when the folder can be entered but not listed.
   On macOS, it is also used when the name in `dotfm.toml` and the name stored
   on disk differ in more than letter case, such as in how an accent is stored.
+- A symlink or junction outside the dotfiles folder can itself lead into the
+  dotfiles folder, and the folder of a destination can be reached through it. A
+  file, folder or link at that destination is then part of the dotfiles folder.
+  At such a destination, `apply` never replaces a file, a folder, or a link that
+  is not treated as made by dotfm. It stops the tool with an error naming the
+  destination, with or without `--force`, and exits 1. When the destination is a
+  link, the error also says that a link made by dotfm can be deleted before
+  running `apply` again. The other tools of the run are still applied. Two of
+  these cause no error: the source itself, and a link that leads to the source
+  and is not treated as made by dotfm; they are kept and reported as `ok`, also
+  with `--relink`. A link there is treated as made by dotfm when its path is
+  absolute and it is broken; when its path is absolute and a folder on that path
+  holds `dotfm.toml`; or when its path is relative, it is broken, and the path
+  begins with a relative `dotfiles_root`. `apply` updates it when it does not
+  lead to the source, and `--relink` re-creates it. This rule also matches some
+  links the user made by hand, and `apply` replaces those without `--force` and
+  without a `.bak`. The path written in such a link is lost; the file it led to
+  stays. When nothing is at the destination, the link is made. Links on the path
+  to `dotfiles_root`, `$HOME`, or `$USERPROFILE` do not count. The rule does not
+  stop a user whose home folder is the dotfiles folder. An earlier link in the
+  same run, made by this tool or another, can make the folder a link. The error
+  comes after that link was made, and the link stays. `--dry-run` does not
+  report the error in that case.
 - Before changing anything, every link of the tool is inspected. If any
   link would abort (missing source, occupied destination, occupied `.bak`
   path, a parent folder that cannot be created because a file is in its
