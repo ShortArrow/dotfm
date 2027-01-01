@@ -1519,7 +1519,11 @@ fn given_one_of_two_tools_gone_from_the_registry_when_remove_both_then_the_other
 
 /// The lines that say a link at a destination named earlier stays on disk.
 fn told_of_an_earlier_link(ran: &Ran) -> usize {
-    let says_so = |line: &&str| line.contains("earlier destination") && line.contains("on disk");
+    let says_so = |line: &&str| {
+        ["earlier destination", "on disk", "delete it by hand"]
+            .iter()
+            .all(|words| line.contains(words))
+    };
     ran.out.lines().filter(says_so).count()
 }
 
@@ -1549,6 +1553,7 @@ fn given_a_tool_removed_without_registry_entry_and_put_back_elsewhere_when_remov
 #[test]
 fn given_absent_kept_or_deleted_links_when_remove_then_only_the_absent_ones_bring_the_note_once() {
     let never_linked = World::enabled(&["foo"]).run(&["remove", "foo"]);
+    assert_eq!(never_linked.code, 2, "{never_linked:?}");
     assert_eq!(
         told_of_an_earlier_link(&never_linked),
         1,
@@ -1561,6 +1566,7 @@ fn given_absent_kept_or_deleted_links_when_remove_then_only_the_absent_ones_brin
     std::fs::write(world.at("a"), "the user's").unwrap();
     let one_kept = world.run(&["remove", "foo"]);
     assert_eq!(marked(&one_kept.out, "skip"), 1, "{one_kept:?}");
+    assert_eq!(one_kept.code, 2, "{one_kept:?}");
     assert_eq!(told_of_an_earlier_link(&one_kept), 0, "{one_kept:?}");
 }
 
