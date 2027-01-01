@@ -1069,14 +1069,21 @@ fn given_a_tool_that_is_not_enabled_when_apply_names_it_then_error_and_no_link()
 }
 
 #[test]
-fn given_an_unknown_name_when_apply_names_it_then_today_the_error_says_not_enabled() {
-    let world = World::enabled(&["foo"]);
+fn given_an_unknown_name_when_apply_names_it_then_error_lists_the_tools_and_no_link() {
+    for names in [
+        &["nosuch"][..],
+        &["foo", "nosuch"],
+        &["foo", "nosuch", "bar"],
+    ] {
+        let world = World::enabled(&["foo"]);
 
-    let ran = world.run(&["apply", "nosuch"]);
+        let ran = world.run(&[&["apply"], names].concat());
 
-    assert_eq!(ran.code, 1, "{ran:?}");
-    assert!(ran.err.contains("tool `nosuch` is not enabled"), "{ran:?}");
-    assert!(!world.is_link("a"));
+        assert_eq!(ran.code, 1, "{ran:?}");
+        let listed = "unknown tool `nosuch`. available: bar, checked";
+        assert!(ran.err.contains(listed), "{ran:?}");
+        assert!(!world.is_link("a"), "{ran:?}");
+    }
 }
 
 #[test]
