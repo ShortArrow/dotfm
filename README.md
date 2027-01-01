@@ -141,6 +141,8 @@ enabled = [
 ]
 ```
 
+`dotfiles_root` takes a full path, or one that begins with ~ or $HOME. A path relative to the current folder is refused.
+
 Different machines check out the same dotfiles repo but maintain independent enabled lists.
 
 ## Roadmap

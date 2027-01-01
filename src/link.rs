@@ -107,7 +107,7 @@ pub fn ensure(
             Ok(Change::Created)
         }
         _ if is_on_the_way_to(src, entry) => Err(would_take_away(src, dst)),
-        _ if is_linked_into(places, entry) && !is_made_by_dotfm(places, entry) => match state {
+        _ if is_linked_into(places, entry) && !is_made_by_dotfm(entry) => match state {
             LinkState::CorrectLink => Ok(Change::Noop),
             LinkState::WrongLink { .. } => Err(Error::LinkInDotfiles {
                 path: dst.to_path_buf(),
@@ -283,18 +283,15 @@ fn is_linked_into(places: Places, entry: &Path) -> bool {
 
 /// Whether `entry` is treated as a link made by dotfm.
 /// An absolute link is broken, or has the registry file in a folder on its written path.
-/// A relative link is broken and starts with a relative `dotfiles_root`, as written by `apply`.
+/// A relative link is not treated as one made by dotfm, because `apply` writes full paths.
 /// On Windows, a drive-less path beginning with `\` is absolute.
-fn is_made_by_dotfm(places: Places, entry: &Path) -> bool {
+fn is_made_by_dotfm(entry: &Path) -> bool {
     let Ok(written) = fs::read_link(entry) else {
         return false;
     };
-    let is_broken = fs::metadata(entry).is_err();
-    if !written.has_root() {
-        return is_broken && written.starts_with(places.dotfiles_root);
-    }
     let holds_a_registry = |folder: &Path| folder.join(registry::FILE_NAME).is_file();
-    is_broken || written.ancestors().any(holds_a_registry)
+    written.has_root()
+        && (fs::metadata(entry).is_err() || written.ancestors().any(holds_a_registry))
 }
 
 fn is_the_same_link(a: &Path, b: &Path) -> bool {

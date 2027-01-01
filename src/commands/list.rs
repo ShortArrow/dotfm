@@ -14,7 +14,7 @@ pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
     let root = match (&cfg, dotfiles_override) {
         (_, Some(p)) => p.to_path_buf(),
         (Some(c), None) => c
-            .dotfiles_root()
+            .dotfiles_root()?
             .ok_or_else(|| anyhow::anyhow!("dotfiles_root not set in config.toml"))?,
         (None, None) => {
             let cwd = std::env::current_dir()?;

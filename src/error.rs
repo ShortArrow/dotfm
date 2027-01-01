@@ -17,6 +17,11 @@ pub enum Error {
     #[error("could not determine dotfiles root. pass --dotfiles <path> or run `dotfm init` first")]
     DotfilesRootUnknown,
 
+    #[error(
+        "in the file {path}, `dotfiles_root` is \"{value}\", which is not a full path; write the full path, or one that begins with ~ or $HOME"
+    )]
+    DotfilesRootRelative { path: PathBuf, value: String },
+
     #[error("unknown tool `{name}`. available: {available}")]
     UnknownTool { name: String, available: String },
 
