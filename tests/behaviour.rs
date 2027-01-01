@@ -4462,3 +4462,75 @@ fn given_a_link_apply_made_that_it_cannot_tell_when_apply_then_the_error_says_ho
     assert_the_error_says_it_is_in_the_dotfiles_folder(&file, "/locked/c");
     assert!(!file.err.contains("delete"), "{file:?}");
 }
+
+/// A world whose dotfiles are in the folder `dots` of the home directory, with
+/// `dotfiles_root` written as `value` and `bar` enabled.
+fn world_with_dotfiles_root_written_as(value: &str) -> World {
+    let world = World::no_config();
+    for (file, text) in [("dotfm.toml", REGISTRY), ("bar/c", "c from dotfiles")] {
+        let path = world.at("dots").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    world.write_config(&format!("dotfiles_root = '{value}'\nenabled = [\"bar\"]\n"));
+    world
+}
+
+#[test]
+fn given_dotfiles_root_begins_with_the_home_folder_sign_when_any_command_then_it_is_expanded() {
+    for value in ["~/dots", "$HOME/dots", "${HOME}/dots"] {
+        let world = world_with_dotfiles_root_written_as(value);
+        let elsewhere = world.root.path();
+
+        for args in [&["list"][..], &["apply"], &["status"]] {
+            let ran = world.run_in(elsewhere, args);
+            assert_eq!(ran.code, 0, "{value}: {ran:?}");
+        }
+        assert_eq!(
+            std::fs::read_to_string(world.at("locked/c")).unwrap(),
+            "c from dotfiles"
+        );
+        let ran = world.run_in(elsewhere, &["remove", "bar"]);
+        assert_eq!(ran.code, 0, "{value}: {ran:?}");
+        assert!(!world.is_link("locked/c"), "{value}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_a_relative_dotfiles_root_when_any_command_then_error_names_it_and_nothing_changes() {
+    for value in ["dots", "./dots", "$DOTFM_NOT_SET/dots"] {
+        let world = world_with_dotfiles_root_written_as(value);
+        let before = world.config_text();
+        for args in [
+            &["apply"][..],
+            &["--dry-run", "apply"],
+            &["status"],
+            &["diff"],
+            &["list"],
+            &["doctor"],
+            &["add", "foo"],
+            &["remove", "bar"],
+        ] {
+            let ran = world.run(args);
+
+            assert_eq!(ran.code, 1, "{args:?}: {ran:?}");
+            for named in [
+                "dotfiles_root",
+                value,
+                &world.config().display().to_string(),
+            ] {
+                assert!(ran.err.contains(named), "{args:?}: {named}: {ran:?}");
+            }
+            assert!(!world.at("locked").exists(), "{args:?}: {ran:?}");
+            assert_eq!(world.config_text(), before, "{args:?}: {ran:?}");
+        }
+
+        let ran = world.run(&["--dotfiles", "dots", "apply"]);
+
+        assert_eq!(ran.code, 0, "{ran:?}");
+        assert_eq!(
+            std::fs::read_to_string(world.at("locked/c")).unwrap(),
+            "c from dotfiles"
+        );
+    }
+}
