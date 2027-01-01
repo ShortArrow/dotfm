@@ -43,6 +43,7 @@ pub fn run(
     }
 
     let mut any_drift = false;
+    let mut any_checked = false;
 
     // ---- Layer 1: registry drift ----
     println!("{} registry drift", icons.tool_header);
@@ -101,8 +102,10 @@ pub fn run(
             continue;
         };
         if !tool.supports(current_os) {
+            println!("{name}:\n  {}  not for this OS", icons.skipped);
             continue;
         }
+        any_checked = true;
         let mut tool_drift = false;
         let mut tool_output = Vec::<String>::new();
 
@@ -169,7 +172,7 @@ pub fn run(
         }
     }
 
-    if !any_drift && targets.iter().any(|t| reg.tools.contains_key(t.as_str())) {
+    if !any_drift && any_checked {
         println!("  {}  all enabled links in sync", icons.ok);
     }
 

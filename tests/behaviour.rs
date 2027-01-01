@@ -1925,7 +1925,8 @@ fn given_a_tool_not_for_this_os_and_an_applied_one_when_diff_then_the_checked_li
     let ran = world.run(&["diff"]);
 
     assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(ran.out.contains("not for this OS"), "{ran:?}");
+    let named = "elsewhere:\n  skip   not for this OS\n";
+    assert!(ran.out.contains(named), "{ran:?}");
     assert!(ran.out.contains("all enabled links in sync"), "{ran:?}");
 }
 
