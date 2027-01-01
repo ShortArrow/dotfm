@@ -155,6 +155,9 @@ Existing managers do not solve all of the above simultaneously:
   `dotfiles_root`; otherwise it is kept and reported as pointing outside. A
   destination that is the source itself is never deleted, even when the source
   is itself a link.
+- dotfm keeps no record of the links it made, so after a destination in
+  dotfm.toml is changed, no command can name the link at the earlier
+  destination; the user deletes it by hand.
 - Removes the tool from `enabled` in `config.toml`.
 - If a tool is listed as `script = ...` (legacy delegation) with no
   corresponding `unscript`, prints a warning that manual cleanup may be
@@ -222,19 +225,19 @@ Existing managers do not solve all of the above simultaneously:
   running `apply` again. The other tools of the run are still applied. Two of
   these cause no error: the source itself, and a link that leads to the source
   and is not treated as made by dotfm; they are kept and reported as `ok`, also
-  with `--relink`. A link there is treated as made by dotfm when its path is
-  absolute and it is broken; when its path is absolute and a folder on that path
-  holds `dotfm.toml`; or when its path is relative, it is broken, and the path
-  begins with a relative `dotfiles_root`. `apply` updates it when it does not
-  lead to the source, and `--relink` re-creates it. This rule also matches some
-  links the user made by hand, and `apply` replaces those without `--force` and
-  without a `.bak`. The path written in such a link is lost; the file it led to
-  stays. When nothing is at the destination, the link is made. Links on the path
-  to `dotfiles_root`, `$HOME`, or `$USERPROFILE` do not count. The rule does not
-  stop a user whose home folder is the dotfiles folder. An earlier link in the
-  same run, made by this tool or another, can make the folder a link. The error
-  comes after that link was made, and the link stays. `--dry-run` does not
-  report the error in that case.
+  with `--relink`. A link with a relative path is never treated as made by
+  dotfm. A link there is treated as made by dotfm when its path is absolute and
+  it is broken, or when its path is absolute and a folder on that path holds
+  `dotfm.toml`. `apply` updates it when it does not lead to the source, and
+  `--relink` re-creates it. This rule also matches some links the user made by
+  hand, and `apply` replaces those without `--force` and without a `.bak`. The
+  path written in such a link is lost; the file it led to stays. When nothing is
+  at the destination, the link is made. Links on the path to `dotfiles_root`,
+  `$HOME`, or `$USERPROFILE` do not count. The rule does not stop a user whose
+  home folder is the dotfiles folder. An earlier link in the same run, made by
+  this tool or another, can make the folder a link. The error comes after that
+  link was made, and the link stays. `--dry-run` does not report the error in
+  that case.
 - Before changing anything, every link of the tool is inspected. If any
   link would abort (missing source, occupied destination, occupied `.bak`
   path, a parent folder that cannot be created because a file is in its
@@ -349,6 +352,13 @@ enabled = ["tool1", "tool2"]
 Lives at `$XDG_CONFIG_HOME/dotfm/config.toml` (falling back to
 `$HOME/.config/dotfm/config.toml`). The `DOTFM_CONFIG` environment variable
 overrides this path, primarily for tests.
+
+- `dotfiles_root` is a full path, or a path that begins with `~` or a set
+  environment variable whose value is a full path; `~` and variables are
+  expanded as in `dst`, while a full path is used as written without expansion;
+  on Windows, a path beginning with `\` or `/` counts as a full path; any other
+  path stops the command with an error naming the config file and value, changes
+  nothing, and exits with code 1.
 
 ### 7.11 Output styling: Nerd Font icons
 
