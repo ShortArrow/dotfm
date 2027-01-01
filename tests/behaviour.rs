@@ -2152,7 +2152,9 @@ fn given_applied_links_when_doctor_then_the_environment_and_the_root_are_reporte
 #[test]
 fn given_a_tool_without_doctor_script_when_doctor_names_it_then_it_says_so_and_it_is_no_fault() {
     let world = World::applied(&["foo"]);
-    let registry = format!("{REGISTRY}\n[tools.other_os]\ndoctor = {{}}\n");
+    let other_os = if cfg!(windows) { "linux" } else { "windows" };
+    let registry =
+        format!("{REGISTRY}\n[tools.other_os]\ndoctor.{other_os} = \"scripts/fail.sh\"\n");
     std::fs::write(world.root.path().join("dotfm.toml"), registry).unwrap();
 
     let plain = world.run(&["doctor"]);
@@ -2168,6 +2170,7 @@ fn given_a_tool_without_doctor_script_when_doctor_names_it_then_it_says_so_and_i
     }
     let alone = world.run(&["doctor", "--no-generic", "foo"]);
     assert_eq!(alone.code, 0, "{alone:?}");
+    assert_eq!(alone.out.lines().count(), 1, "{alone:?}");
     assert!(alone.out.contains("no doctor script"), "{alone:?}");
 }
 

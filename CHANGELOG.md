@@ -25,6 +25,9 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `dotfm doctor <tool>` saying nothing when the tool has no doctor
+  script for this OS. It now prints a line that says so. The exit code does
+  not change.
 - Fixed `dotfm diff <tool>` with an unknown name, such as a misspelled one:
   it said nothing about the name and exited 0. It now stops with an error
   that lists the tools of `dotfm.toml`, exits 1, and does so even when other

@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints sixteen, of 320 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints sixteen, of 321 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -284,7 +284,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | F13 | only an unsupported tool enabled | `diff` | says that the tool is not for this OS, does not examine its links, and does not call them in sync | none (differs today) | **D20** says all enabled links are in sync and exits 0; shown by `given_only_a_tool_not_for_this_os_when_diff_then_today_its_links_are_called_in_sync` |
 | F14 | An enabled tool is no longer in the registry. | `diff retired` | It is reported as enabled but missing from the registry, not as an unknown tool, and the command exits 1. | `given_an_enabled_tool_gone_from_the_registry_when_diff_names_it_then_it_is_named_as_missing` | as Then |
 | C1 | applied | `doctor` | home, config folder and root, one line each, all ok; on Windows also Developer Mode, on or off as the machine has it; exit 0, or 1 on Windows with Developer Mode off | `given_applied_links_when_doctor_then_the_environment_and_the_root_are_reported` (the test reads the machine's setting and expects the half that applies; it does not switch the setting) | as Then |
-| C2 | tool without a doctor script | `doctor foo` | says the tool has no doctor script | none (differs today) | **D13** prints exactly what plain `doctor` prints, with the same exit code, and no word about `foo`; shown by `given_a_tool_without_doctor_script_when_doctor_names_it_then_today_nothing_is_said_about_it` |
+| C2 | tool without a doctor script, or with one for another OS only | `doctor foo`, `doctor --no-generic foo` | Prints that no doctor script exists for this OS; otherwise preserves the command’s output and exit code. | `given_a_tool_without_doctor_script_when_doctor_names_it_then_it_says_so_and_it_is_no_fault` | as Then |
 | C3 | unknown tool | `doctor nosuch` | "not in registry"; exit 1 | `given_an_unknown_tool_when_doctor_names_it_then_it_says_not_in_registry_and_exit_is_1` | as Then |
 | C4 | a doctor script fails | `doctor foo` | says so; exit 2 | `given_a_doctor_script_that_fails_when_doctor_names_the_tool_then_it_says_so_and_exit_is_2` | as Then |
 | C5 | enabled `foo` with a link missing; `checked` has a doctor script | `doctor --no-generic checked` | only the doctor script of `checked` runs; the generic checks are skipped, so the missing link is not reported; exit 0 | `given_a_tool_with_doctor_script_when_doctor_no_generic_then_only_the_script_runs` | as Then |
@@ -297,6 +297,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | C12 | unsupported tool enabled | `doctor` | named as not for this OS; its links are not examined; not a fault | `given_an_enabled_tool_not_for_this_os_when_doctor_then_it_says_so_and_it_is_no_fault` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
 | C13 | unsupported tool with a doctor script for this OS, enabled | `doctor --all`, `doctor sick` | says the tool is not for this OS and does not run its doctor script | none (differs today) | **D21** it says that the tool is not for this OS and then runs its doctor script anyway; exit 2 if the script fails; shown by `given_a_tool_not_for_this_os_when_doctor_all_or_named_then_today_its_script_runs` |
 | C14 | a hand-made relative link to the source in an ordinary folder | `doctor` | the link is not reported as a fault | `given_a_link_made_by_hand_with_a_relative_target_when_doctor_then_it_is_not_reported` | as Then |
+| C15 | enabled `foo` without a doctor script, and `checked` with one | `doctor --all --no-generic` | Only tools with a doctor script for this OS are listed; others are left out without a line; exit 0. | `given_tools_without_doctor_script_when_doctor_all_then_they_are_not_listed` | as Then |
 
 ## Command line
 
@@ -326,5 +327,4 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | D19 | R21 | a tool's old link stays unreported when its registry entry returns with another destination |
 | D20 | F13 | an enabled tool not for this OS is omitted from `diff`, which, when nothing else differs, says all enabled links are in sync and exits 0 |
 | D21 | C13 | the tool is said to be not for this OS, but its doctor script still runs; exit 2 if the script fails |
-| D13 | C2 | `doctor <tool without script>` says nothing about the tool, and its exit code is that of plain `doctor`. |
 | D14 | X6 | `--verbose` prints nothing more than a run without it |
