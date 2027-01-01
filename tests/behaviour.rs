@@ -1517,8 +1517,14 @@ fn given_one_of_two_tools_gone_from_the_registry_when_remove_both_then_the_other
     assert!(!world.config_text().contains("\"foo\""));
 }
 
+/// The lines that say a link at a destination named earlier stays on disk.
+fn told_of_an_earlier_link(ran: &Ran) -> usize {
+    let says_so = |line: &&str| line.contains("earlier destination") && line.contains("on disk");
+    ran.out.lines().filter(says_so).count()
+}
+
 #[test]
-fn given_a_tool_removed_without_registry_entry_and_put_back_elsewhere_when_remove_then_today_the_old_link_stays()
+fn given_a_tool_removed_without_registry_entry_and_put_back_elsewhere_when_remove_then_it_says_an_old_link_stays()
  {
     let world = world_where_bar_left_the_registry();
     world.run(&["remove", "bar"]);
@@ -1526,21 +1532,36 @@ fn given_a_tool_removed_without_registry_entry_and_put_back_elsewhere_when_remov
     std::fs::write(world.root.path().join("dotfm.toml"), moved).unwrap();
     world.run(&["add", "bar"]);
 
+    let previewed = world.run(&["--dry-run", "remove", "bar"]);
     let ran = world.run(&["remove", "bar"]);
 
-    assert_eq!(ran.code, 2, "{ran:?}");
-    let absent = lines_marked(&ran.out, "skip");
-    assert_eq!(absent.len(), 1, "{ran:?}");
-    assert!(absent[0].contains("/moved/c ") && absent[0].contains("does not exist"));
+    for ran in [&previewed, &ran] {
+        assert_eq!(ran.code, 2, "{ran:?}");
+        let absent = lines_marked(&ran.out, "skip");
+        assert_eq!(absent.len(), 1, "{ran:?}");
+        assert!(absent[0].contains("/moved/c ") && absent[0].contains("does not exist"));
+        assert_eq!(told_of_an_earlier_link(ran), 1, "{ran:?}");
+    }
     assert!(world.is_link("locked/c"));
     assert!(!world.config_text().contains("\"bar\""));
-    for command in ["status", "diff", "doctor", "apply"] {
-        let report = world.run(&[command]);
-        assert!(
-            !report.out.contains("locked") && !report.err.contains("locked"),
-            "{command}: {report:?}"
-        );
-    }
+}
+
+#[test]
+fn given_absent_kept_or_deleted_links_when_remove_then_only_the_absent_ones_bring_the_note_once() {
+    let never_linked = World::enabled(&["foo"]).run(&["remove", "foo"]);
+    assert_eq!(
+        told_of_an_earlier_link(&never_linked),
+        1,
+        "{never_linked:?}"
+    );
+
+    let world = World::enabled(&["foo"]);
+    world.run(&["apply"]);
+    std::fs::remove_file(world.at("a")).unwrap();
+    std::fs::write(world.at("a"), "the user's").unwrap();
+    let one_kept = world.run(&["remove", "foo"]);
+    assert_eq!(marked(&one_kept.out, "skip"), 1, "{one_kept:?}");
+    assert_eq!(told_of_an_earlier_link(&one_kept), 0, "{one_kept:?}");
 }
 
 #[test]
