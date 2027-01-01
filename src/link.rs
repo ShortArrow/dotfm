@@ -109,6 +109,10 @@ pub fn ensure(
         _ if is_on_the_way_to(src, entry) => Err(would_take_away(src, dst)),
         _ if is_linked_into(places, entry) && !is_made_by_dotfm(places, entry) => match state {
             LinkState::CorrectLink => Ok(Change::Noop),
+            LinkState::WrongLink { .. } => Err(Error::LinkInDotfiles {
+                path: dst.to_path_buf(),
+            }
+            .into()),
             _ => Err(Error::DestinationInDotfiles {
                 path: dst.to_path_buf(),
             }

@@ -37,7 +37,10 @@ regular semver rules apply.
   `dotfiles_root` does not count. A link there is treated as made by dotfm when
   its path is absolute and it is broken; when its path is absolute and a folder
   on that path holds `dotfm.toml`; or when its path is relative, it is broken,
-  and the path begins with a relative `dotfiles_root`.
+  and the path begins with a relative `dotfiles_root`. This rule also matches
+  some links the user made by hand, and `apply` replaces those without `--force`
+  and without a `.bak`. The path written in such a link is lost; the file it led
+  to stays.
 - Fixed `apply` losing the source file when a destination folder was a link into
   the dotfiles folder. The destination was the source file itself, so `status`
   called it a conflict and `apply` suggested `--force`.

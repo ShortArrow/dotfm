@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints sixteen, of 316 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints sixteen, of 317 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -205,6 +205,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P73 | a relative `dotfiles_root`, a destination folder symlink or junction from outside into the dotfiles folder, and a broken link made there by an earlier `apply` whose source then got another path in `dotfm.toml` | `apply` | the link is updated; exit 0 | `given_a_relative_dotfiles_root_when_the_source_moves_then_the_link_apply_made_is_updated` | as Then |
 | P74 | The destination folder is a symlink or junction from outside into the dotfiles folder, and the user's own link is there: an absolute link to a file outside the dotfiles folder with no `dotfm.toml` in any folder on its path, or a broken relative link that does not begin with a relative `dotfiles_root` | `apply`, `apply --force` | error names the destination; the link stays; exit 1 | `given_a_link_of_the_user_to_outside_or_broken_when_apply_force_then_error_and_it_is_kept` | as Then |
 | P75 | `dotfiles_root` is relative, the destination folder is a symlink or junction from outside into the dotfiles folder, and a relative link is there that opens another file and whose path begins like `dotfiles_root` | `apply`, `apply --force` | error names the destination; the link stays; exit 1 | `given_a_relative_dotfiles_root_and_a_link_of_the_user_when_apply_force_then_it_is_kept` | as Then |
+| P76 | the destination folder is a symlink or junction from outside into the dotfiles folder, and a link the user made there by hand with an absolute path leads to another file of the dotfiles folder, or is broken | `apply` | the link is replaced without a `.bak`; the file it led to stays; exit 0 | `given_an_absolute_link_of_the_user_into_the_dotfiles_or_broken_when_apply_then_it_is_replaced` | as Then |
+| P77 | the destination folder is a symlink or junction from outside into the dotfiles folder, and at the destination is a link that `apply` keeps and that does not lead to the source, or a file or folder other than the source | `apply` | error names the destination; for a link it also says to delete the link if dotfm made it; for a file it does not; exit 1 | `given_a_link_apply_made_that_it_cannot_tell_when_apply_then_the_error_says_how_to_go_on` | as Then |
 
 ## `remove`
 

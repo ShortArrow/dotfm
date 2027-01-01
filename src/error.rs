@@ -48,4 +48,9 @@ pub enum Error {
         "destination {path} is in the dotfiles folder because it is reached through a linked folder; dotfm does not replace it; change the destination in dotfm.toml"
     )]
     DestinationInDotfiles { path: PathBuf },
+
+    #[error(
+        "destination {path} is in the dotfiles folder because it is reached through a linked folder; dotfm does not replace it; change the destination in dotfm.toml, or, if dotfm made the link, delete the link and run `dotfm apply` again"
+    )]
+    LinkInDotfiles { path: PathBuf },
 }
