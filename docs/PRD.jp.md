@@ -162,6 +162,11 @@
 
 - デフォルト：`enabled` の全ツールを apply。
 - 引数形式：指定ツールのみ apply（各ツールは `enabled` に含まれていること）。
+- `dotfm.toml` にも `enabled` にも無い名前を指定した場合は、
+  リンクを作る前に中止し、`dotfm.toml` にあるツールの一覧をエラーに示す。
+  `dotfm.toml` にはあるが `enabled` に無い名前の場合も中止し、
+  ツールが有効になっていないことをエラーに示す。
+  複数の名前を指定した場合は、最初に該当した名前でエラーが決まる。
 - 各ツール、各 link について：
   1. 宛先の現在状態（missing / correct link / wrong link / existing file /
      existing directory）を調べる。
