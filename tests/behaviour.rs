@@ -5253,3 +5253,130 @@ fn given_a_brace_that_is_not_complete_when_apply_then_that_tool_fails_and_the_re
         assert!(world.is_link("a"), "{destination}: {ran:?}");
     }
 }
+
+const AN_EMPTY_VALUE: (&str, Option<&str>) = ("DOTFM_EMPTY", Some(""));
+
+/// Whether a line of `told` ends with the path `below` the home folder, with
+/// `/` and `\\` taken as the same.
+fn names_a_path_in_the_home_folder(world: &World, told: &str, below: &str) -> bool {
+    let wanted = format!("{}/{below}", world.home.path().display()).replace('\\', "/");
+    told.replace('\\', "/")
+        .lines()
+        .any(|line| line.ends_with(&wanted))
+}
+
+#[test]
+fn given_an_empty_variable_with_a_default_when_apply_then_the_default_is_used() {
+    for (destination, below) in [
+        ("$HOME/${DOTFM_EMPTY:-apps}/c", "apps/c"),
+        ("${DOTFM_EMPTY:-$HOME/.local/share}/c", ".local/share/c"),
+        ("$HOME/apps${DOTFM_EMPTY:-}/c", "apps/c"),
+    ] {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run_env(&["--dry-run", "apply"], &[AN_EMPTY_VALUE]);
+
+        assert_eq!(ran.code, 0, "{destination}: {ran:?}");
+        assert!(
+            names_a_path_in_the_home_folder(&world, &ran.out, below),
+            "{destination}: {ran:?}"
+        );
+    }
+}
+
+#[test]
+fn given_an_empty_variable_without_a_default_when_apply_then_that_tool_fails_and_names_it() {
+    for destination in [
+        "$DOTFM_EMPTY/c",
+        "$HOME/$DOTFM_EMPTY/c",
+        "$HOME/${DOTFM_EMPTY}x/c",
+    ] {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run_env(&["--dry-run", "apply"], &[AN_EMPTY_VALUE]);
+
+        assert_eq!(ran.code, 1, "{destination}: {ran:?}");
+        assert_the_destination_is_refused(&world, destination, &ran.err);
+        assert!(
+            ran.err
+                .contains("the variable DOTFM_EMPTY is not set or is empty"),
+            "{destination}: {ran:?}"
+        );
+    }
+}
+
+#[test]
+fn given_an_empty_variable_that_has_a_fallback_when_apply_then_the_fallback_is_used() {
+    for (destination, empty, below) in [
+        ("$XDG_CONFIG_HOME/c", "XDG_CONFIG_HOME", ".config/c"),
+        ("~/apps/c", "HOME", "apps/c"),
+        ("$HOME/apps/c", "HOME", "apps/c"),
+        ("$USERPROFILE/apps/c", "USERPROFILE", "apps/c"),
+    ] {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run_env(&["--dry-run", "apply"], &[(empty, Some(""))]);
+
+        assert_eq!(ran.code, 0, "{destination}: {ran:?}");
+        assert!(
+            names_a_path_in_the_home_folder(&world, &ran.out, below),
+            "{destination}: {ran:?}"
+        );
+    }
+}
+
+#[test]
+fn given_no_home_folder_but_empty_names_for_it_when_apply_then_that_tool_fails() {
+    for (destination, other_name) in [
+        ("~/c", Some("")),
+        ("$HOME/c", Some("")),
+        ("~/c", None),
+        ("$HOME/c", None),
+    ] {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run_env(
+            &["--dry-run", "apply"],
+            &[("HOME", Some("")), ("USERPROFILE", other_name)],
+        );
+
+        assert_eq!(ran.code, 1, "{destination}: {ran:?}");
+        assert!(!ran.out.contains(" /c"), "{destination}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_empty_names_for_the_config_when_any_command_then_the_one_in_the_home_folder_is_read() {
+    let world = World::enabled(&["foo"]);
+    for args in [&["list"][..], &["--dry-run", "apply"]] {
+        let ran = world.run_env(
+            args,
+            &[("DOTFM_CONFIG", Some("")), ("XDG_CONFIG_HOME", Some(""))],
+        );
+
+        assert_eq!(ran.code, 0, "{args:?}: {ran:?}");
+        assert!(ran.out.contains("foo"), "{args:?}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_no_place_for_the_config_when_init_then_it_fails_and_makes_nothing_in_the_current_folder() {
+    for other_name in [Some(""), None] {
+        let world = World::no_config();
+
+        let ran = world.run_with(
+            world.root.path(),
+            &["init"],
+            &[
+                ("DOTFM_CONFIG", None),
+                ("XDG_CONFIG_HOME", None),
+                ("HOME", Some("")),
+                ("USERPROFILE", other_name),
+            ],
+        );
+
+        assert_eq!(ran.code, 1, "{ran:?}");
+        assert!(ran.err.contains("XDG_CONFIG_HOME"), "{ran:?}");
+        assert!(!world.root.path().join(".config").exists(), "{ran:?}");
+    }
+}
