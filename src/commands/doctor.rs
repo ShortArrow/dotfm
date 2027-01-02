@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use crate::config::Config;
 use crate::link::{self, LinkState};
 use crate::os::{self, Os};
-use crate::registry::{self, Registry, Tool};
+use crate::registry::{Registry, Tool};
 use crate::style::Icons;
 
 /// Exit codes:
@@ -23,7 +23,7 @@ pub fn run(
     let cfg_path = Config::default_path()?;
     let cfg = Config::load(&cfg_path)?;
     let root = super::util::effective_root(&cfg, dotfiles_override)?;
-    let reg = registry::load(&root)?;
+    let reg = super::util::load_registry(&root)?;
     let current_os = Os::current();
     let enabled = cfg.enabled();
 

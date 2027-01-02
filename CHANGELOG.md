@@ -25,6 +25,11 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- A key in `dotfm.toml` that dotfm does not know now gives a warning on
+  stderr that names the key and the file. Before, a tool with
+  `[[tools.app.link]]` instead of `links`, or `includes` instead of
+  `include`, got no links, and `dotfm apply` did not say why and exited with
+  0. Exit codes do not change.
 - Fixed a variable that is set to an empty value being used as it is. With
   `HOME` empty, `dotfm apply` read the destination `~/.config/app` as
   `/.config/app`, at the top of the disk. With `XDG_CONFIG_HOME` empty,

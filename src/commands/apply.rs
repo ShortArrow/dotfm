@@ -7,7 +7,7 @@ use crate::config::Config;
 use crate::error::Error;
 use crate::link::{self, Change, Places};
 use crate::os::{self, Os};
-use crate::registry::{self, ResolvedLink, Tool};
+use crate::registry::{Registry, ResolvedLink, Tool};
 use crate::style::Icons;
 
 /// Switches of one `apply` run, as typed on the command line.
@@ -26,20 +26,21 @@ pub fn run(
 ) -> Result<ExitCode> {
     let cfg_path = Config::default_path()?;
     let cfg = Config::load(&cfg_path)?;
-    run_with(&cfg, dotfiles_override, tools_filter, opts, icons)
+    let root = super::util::effective_root(&cfg, dotfiles_override)?;
+    let reg = super::util::load_registry(&root)?;
+    run_with(&cfg, &root, &reg, tools_filter, opts, icons)
 }
 
 /// Apply against `cfg` as it is in memory, saved or not: `add --apply` under
 /// `--dry-run` previews the enabled list it would have written.
 pub fn run_with(
     cfg: &Config,
-    dotfiles_override: Option<&Path>,
+    root: &Path,
+    reg: &Registry,
     tools_filter: &[String],
     opts: ApplyOptions,
     icons: Icons,
 ) -> Result<ExitCode> {
-    let root = super::util::effective_root(cfg, dotfiles_override)?;
-    let reg = registry::load(&root)?;
     let current_os = Os::current();
 
     let enabled = cfg.enabled();
@@ -49,7 +50,7 @@ pub fn run_with(
         for t in tools_filter {
             if !enabled.contains(t) {
                 if !reg.tools.contains_key(t) {
-                    return Err(super::util::unknown_tool(&reg, t).into());
+                    return Err(super::util::unknown_tool(reg, t).into());
                 }
                 return Err(Error::NotEnabled { name: t.clone() }.into());
             }
@@ -76,7 +77,7 @@ pub fn run_with(
         }
 
         println!("{} {name}", icons.tool_header);
-        let ok = apply_tool(tool, &root, current_os, opts, icons)
+        let ok = apply_tool(tool, root, current_os, opts, icons)
             .map_err(|e| {
                 eprintln!("  ! {name}: {e:#}");
             })

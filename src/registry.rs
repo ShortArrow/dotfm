@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -171,6 +171,66 @@ impl LinkSpec {
                 Ok(Some(out))
             }
         }
+    }
+}
+
+enum Known {
+    Value,
+    Keys(&'static [(&'static str, Known)]),
+    AnyName(&'static Known),
+    ListOf(&'static Known),
+}
+
+const BY_OS: Known = Known::Keys(&[("windows", Known::Value), ("linux", Known::Value)]);
+
+const SOURCE: Known = Known::Keys(&[("dir", Known::Value), ("include", Known::Value)]);
+
+const LINK: Known = Known::Keys(&[("src", SOURCE), ("dst", BY_OS)]);
+
+const HOOK: Known = Known::Keys(&[("run", Known::Value), ("os", Known::Value)]);
+
+const TOOL: Known = Known::Keys(&[
+    ("description", Known::Value),
+    ("platforms", Known::Value),
+    ("links", Known::ListOf(&LINK)),
+    ("post_apply", Known::ListOf(&HOOK)),
+    ("script", BY_OS),
+    ("unscript", BY_OS),
+    ("doctor", BY_OS),
+]);
+
+const REGISTRY: Known = Known::Keys(&[("tools", Known::AnyName(&TOOL))]);
+
+/// The keys in the text of a `dotfm.toml` that dotfm does not know, each with the tables it is in, such as `tools.app.links.dest`. There are none when the text is not TOML.
+pub fn unknown_keys(text: &str) -> BTreeSet<String> {
+    let table = text.parse().map(toml::Value::Table);
+    table.map_or_else(
+        |_| BTreeSet::new(),
+        |file| unknown_within(&file, &REGISTRY, ""),
+    )
+}
+
+fn unknown_within(value: &toml::Value, known: &Known, path: &str) -> BTreeSet<String> {
+    let at = |key: &str| format!("{path}{}", toml_edit::Key::new(key));
+    match (known, value) {
+        (Known::ListOf(each), toml::Value::Array(items)) => items
+            .iter()
+            .flat_map(|item| unknown_within(item, each, path))
+            .collect(),
+        (Known::AnyName(each), toml::Value::Table(table)) => table
+            .iter()
+            .flat_map(|(key, value)| unknown_within(value, each, &format!("{}.", at(key))))
+            .collect(),
+        (Known::Keys(keys), toml::Value::Table(table)) => table
+            .iter()
+            .flat_map(
+                |(key, value)| match keys.iter().find(|(name, _)| name == key) {
+                    Some((_, known)) => unknown_within(value, known, &format!("{}.", at(key))),
+                    _ => BTreeSet::from([at(key)]),
+                },
+            )
+            .collect(),
+        _ => BTreeSet::new(),
     }
 }
 
