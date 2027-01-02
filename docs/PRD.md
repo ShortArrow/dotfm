@@ -323,6 +323,10 @@ not drift.
   - For a tool given by name that has no `doctor` script for this OS, a line
     says so. This is no fault, and the exit code does not change. With `--all`,
     such tools are left out without a line.
+  - The `doctor` script of a tool whose `platforms` exclude this OS does not
+    run. For such a tool given by name, a line says that it is not for this OS.
+    This is no fault, and the exit code does not change. With `--all`, the
+    per-tool part leaves it out without a line.
   - Scripts are run via `pwsh -NoLogo -NoProfile -File` on Windows and `bash`
     on Linux, the same convention as `script`.
 - Exit code: 0 healthy, 1 generic-check failed, 2 doctor script failed.

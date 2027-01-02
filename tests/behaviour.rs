@@ -1914,22 +1914,57 @@ fn given_an_applied_tool_no_longer_for_this_os_when_remove_then_its_link_is_dele
 }
 
 #[test]
-fn given_a_tool_not_for_this_os_when_doctor_all_or_named_then_today_its_script_runs() {
+fn given_a_tool_not_for_this_os_when_doctor_all_or_named_then_it_says_so_and_its_script_does_not_run()
+ {
     let world = World::enabled(&["sick"]);
+    let scripts = world.root.path().join("scripts");
+    for (failing, marking) in [("fail.ps1", "mark.ps1"), ("fail.sh", "mark.sh")] {
+        let marks = std::fs::read_to_string(scripts.join(marking)).unwrap();
+        std::fs::write(scripts.join(failing), format!("{marks}exit 1\n")).unwrap();
+    }
+    let supported = world.run(&["doctor", "sick"]);
+    assert_eq!(supported.code, 2, "{supported:?}");
+    std::fs::remove_file(world.at("script-ran")).unwrap();
     let registry = REGISTRY.replace(
         "[tools.sick]\n",
         "[tools.sick]\nplatforms = [\"nowhere\"]\n",
     );
     assert_ne!(registry, REGISTRY);
     std::fs::write(world.root.path().join("dotfm.toml"), registry).unwrap();
+    let plain = world.run(&["doctor"]);
+    let plain_without_generic = world.run(&["doctor", "--no-generic"]);
+    assert!(plain.out.contains("sick: not for this OS"), "{plain:?}");
 
-    let all = world.run(&["doctor", "--all"]);
-    let named = world.run(&["doctor", "sick"]);
+    for (args, without, lines_added) in [
+        (&["doctor", "--all"][..], &plain, 0),
+        (&["doctor", "sick"], &plain, 1),
+        (
+            &["doctor", "--all", "--no-generic"],
+            &plain_without_generic,
+            0,
+        ),
+        (
+            &["doctor", "--no-generic", "sick"],
+            &plain_without_generic,
+            1,
+        ),
+    ] {
+        let ran = world.run(args);
 
-    for ran in [all, named] {
-        assert_eq!(ran.code, 2, "{ran:?}");
-        assert!(ran.out.contains("sick: not for this OS"), "{ran:?}");
-        assert!(ran.out.contains("sick doctor reported issues"), "{ran:?}");
+        assert!(!world.at("script-ran").exists(), "{args:?}: {ran:?}");
+        assert_eq!(ran.code, without.code, "{ran:?}");
+        let added: Vec<&str> = ran
+            .out
+            .strip_prefix(without.out.as_str())
+            .unwrap_or_else(|| panic!("{args:?}: {ran:?}"))
+            .lines()
+            .collect();
+        assert_eq!(added.len(), lines_added, "{args:?}: {ran:?}");
+        for line in added {
+            assert!(line.contains("sick"), "{ran:?}");
+            assert!(line.ends_with("not for this OS"), "{ran:?}");
+        }
+        assert!(ran.err.is_empty(), "{ran:?}");
     }
 }
 
