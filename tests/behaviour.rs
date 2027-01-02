@@ -276,14 +276,26 @@ fn given_no_config_in_the_dotfiles_folder_when_init_then_the_config_names_that_f
 }
 
 #[test]
-fn given_no_config_outside_a_dotfiles_folder_when_init_then_today_the_error_says_to_run_init() {
+fn given_no_config_outside_a_dotfiles_folder_when_init_then_the_error_names_two_ways_that_work() {
     let world = World::no_config();
+    let folder = world.home.path().file_name().unwrap().to_str().unwrap();
 
-    let ran = world.run(&["init"]);
+    for args in [&["init"][..], &["init", "--force"], &["--dry-run", "init"]] {
+        let ran = world.run(args);
 
-    assert_eq!(ran.code, 1, "{ran:?}");
-    assert!(ran.err.contains("run `dotfm init` first"), "{ran:?}");
-    assert!(!world.config().exists());
+        assert_eq!(ran.code, 1, "{ran:?}");
+        for named in [folder, "dotfm.toml", "--dotfiles <path>"] {
+            assert!(ran.err.contains(named), "{named}: {ran:?}");
+        }
+        assert!(!ran.err.contains("init` first"), "{ran:?}");
+        assert!(!world.config().exists());
+    }
+
+    let root = world.root.path().to_str().unwrap();
+    let in_the_folder = world.run_in(world.root.path(), &["--dry-run", "init"]);
+    let with_the_flag = world.run(&["init", "--dotfiles", root]);
+    assert_eq!(in_the_folder.code, 0, "{in_the_folder:?}");
+    assert_eq!(with_the_flag.code, 0, "{with_the_flag:?}");
 }
 
 #[test]
@@ -1985,22 +1997,40 @@ fn given_enabled_holds_a_number_when_status_then_the_entry_is_named() {
 }
 
 #[test]
-fn given_a_config_without_dotfiles_root_when_status_then_today_the_error_says_to_run_init() {
-    let world = World::no_config();
-    world.write_config("enabled = []\n");
+fn given_a_config_that_names_no_dotfiles_folder_when_any_command_then_error_names_the_key_and_file()
+{
+    for text in ["enabled = []\n", "dotfiles_root = 3\nenabled = []\n"] {
+        let world = World::no_config();
+        world.write_config(text);
 
-    let status = world.run(&["status"]);
-    let init = world.run_in(world.root.path(), &["init"]);
+        for args in [
+            &["status"][..],
+            &["apply"],
+            &["diff"],
+            &["doctor"],
+            &["list"],
+            &["add", "foo"],
+            &["remove", "foo"],
+        ] {
+            let ran = world.run(args);
 
-    assert_eq!(status.code, 1, "{status:?}");
-    assert!(
-        status
-            .err
-            .contains("pass --dotfiles <path> or run `dotfm init` first"),
-        "{status:?}"
-    );
-    assert_eq!(init.code, 1, "{init:?}");
-    assert!(init.err.contains("already exists"), "{init:?}");
+            assert_eq!(ran.code, 1, "{args:?}: {ran:?}");
+            let config = world.config();
+            for named in [
+                config.to_str().unwrap(),
+                "`dotfiles_root`",
+                "--dotfiles <path>",
+            ] {
+                assert!(ran.err.contains(named), "{args:?}, {named}: {ran:?}");
+            }
+            assert!(!ran.err.contains("dotfm init"), "{args:?}: {ran:?}");
+            assert_eq!(world.config_text(), text, "{args:?}");
+        }
+
+        let root = world.root.path().to_str().unwrap();
+        let with_the_flag = world.run(&["--dotfiles", root, "status"]);
+        assert_eq!(with_the_flag.code, 0, "{with_the_flag:?}");
+    }
 }
 
 #[test]
