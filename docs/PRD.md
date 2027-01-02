@@ -384,18 +384,22 @@ Linux or `$USERPROFILE/.config` on Windows), `~`.
   by `/`, on Windows also by `\`. Otherwise it stays as written: `~.config/app`
   and `~name/app` are not full paths and are refused. The home folder of another
   user has to be written as a full path.
-- Every variable in `dst`, except one inside a default, must be set, or have a
-  fallback or a default, and after `~` and variables are expanded, `dst` must be
-  a full path, as `dotfiles_root` must be (section 7.10). When one of the two
-  does not hold, the destination is refused. `apply` reports an error that names
-  the file, the value and the variable that is not set, makes no link of that
-  tool, goes on with the other tools, and exits with code 1. `status`, `diff`
-  and `doctor` report it as a fault and go on with the other links. `remove`
-  reports it as a link it did not delete, deletes the other links of the tool,
-  disables the tool, and exits with code 2.
+- Every variable that is used in `dst` must be set, or have a fallback or a
+  default, and after `~` and variables are expanded, `dst` must be a full path,
+  as `dotfiles_root` must be (section 7.10). When one of the two does not hold,
+  the destination is refused. `apply` reports an error that names the file, the
+  value and the variable that is not set, makes no link of that tool, goes on
+  with the other tools, and exits with code 1. `status`, `diff` and `doctor`
+  report it as a fault and go on with the other links. `remove` reports it as a
+  link it did not delete, deletes the other links of the tool, disables the
+  tool, and exits with code 2.
 - `${NAME:-value}` gives the default `value` when `NAME` is not set and has no
-  fallback. A variable set to an empty value counts as set. A variable in the
-  default is not expanded. `$$` stands for one `$` in a name.
+  fallback. A variable set to an empty value counts as set. The default is
+  expanded in the same way, and only when it is used, so a variable in a default
+  that is not used need not be set. A default ends at the first `}` that closes
+  no `${` inside it, so a default cannot have a `}` as a plain character. `$$`
+  stands for one `$` in a name. A `${` without a name or without its `}` is
+  refused. Any other `$` stays as written.
 
 ### 7.10 `config.toml` schema
 
@@ -413,9 +417,9 @@ overrides this path, primarily for tests.
   expanded as in `dst`, while a full path is used as written without expansion;
   on Windows, a path beginning with `\` or `/` counts as a full path; any other
   path stops the command with an error naming the config file and value, changes
-  nothing, and exits with code 1. Where variables are expanded, each, except one
-  inside a default, must be set, or have a fallback or a default; a variable
-  with none of these is named in the error.
+  nothing, and exits with code 1. Where variables are expanded, each one that is
+  used must be set, or have a fallback or a default; a variable with none of
+  these is named in the error.
 - When the key is absent or is not a string, and `--dotfiles` is not given, the
   command stops with an error that names the config file and the key, changes
   nothing, and exits with code 1.

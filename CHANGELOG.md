@@ -25,14 +25,21 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed a variable inside a default not being expanded.
+  `${XDG_DATA_HOME:-$HOME/.local/share}/app` was refused as not a full path
+  when `XDG_DATA_HOME` was not set. With `$HOME/${NAME:-${OTHER}}/app`,
+  `dotfm apply` used a folder named `${OTHER}`, or `work}` when `NAME` was
+  `work`, and reported success. A default that is used is now expanded as
+  the rest of the path is: a variable in it that is not set is an error, and
+  `$$` in it gives one `$`. A `${` without its `}` is an error too. Delete
+  by hand a link made there earlier.
 - Fixed a variable that is not set staying in a path as written. With the
   destination `/home/$USER/.config/app` and no `USER`, `dotfm apply` used a
   folder named `$USER` and reported success where it could make the link. A
   destination with such a variable is now an error that names the variable.
   In a `dotfiles_root` that begins with `~/` or a variable, a variable that
   is not set is an error too. `${USER:-me}` gives a default, and `$$` stands
-  for a `$` in a name. A variable inside a default is still not expanded.
-  Delete by hand a link made there earlier.
+  for a `$` in a name. Delete by hand a link made there earlier.
 - Fixed `~` being replaced by the home path without a `/` after it. With the
   home folder `/home/me`, the destination `~.config/app` became
   `/home/me.config/app` and `~name/app` became `/home/mename/app`, both
