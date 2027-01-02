@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints fifteen, of 326 changes tried. Three change nothing a user can see, or are named by a row:
+On Windows it prints fifteen, of 328 changes tried. Three change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace Config::set_dotfiles_root with ()`: no command calls that function;
@@ -204,6 +204,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P74 | The destination folder is a symlink or junction from outside into the dotfiles folder, and the user's own link is there: an absolute link to a file outside the dotfiles folder with no `dotfm.toml` in any folder on its path, or a broken relative link | `apply`, `apply --force` | error names the destination; the link stays; exit 1 | `given_a_link_of_the_user_to_outside_or_broken_when_apply_force_then_error_and_it_is_kept` | as Then |
 | P76 | the destination folder is a symlink or junction from outside into the dotfiles folder, and a link the user made there by hand with an absolute path leads to another file of the dotfiles folder, or is broken | `apply` | the link is replaced without a `.bak`; the file it led to stays; exit 0 | `given_an_absolute_link_of_the_user_into_the_dotfiles_or_broken_when_apply_then_it_is_replaced` | as Then |
 | P77 | the destination folder is a symlink or junction from outside into the dotfiles folder, and at the destination is a link that `apply` keeps and that does not lead to the source, or a file or folder other than the source | `apply` | error names the destination; for a link it also says to delete the link if dotfm made it; for a file it does not; exit 1 | `given_a_link_apply_made_that_it_cannot_tell_when_apply_then_the_error_says_how_to_go_on` | as Then |
+| P78 | a file, a folder or another link is at the destination, and the new link cannot be created, as on Windows without Developer Mode | `apply --force` | the old file, folder or link is back at the destination; no `.bak` is left; the error says why the link could not be created; exit 1. If it cannot be put back, or another program has made a new file at the destination, nothing is overwritten and the error also names where the old one is. | `given_a_link_that_cannot_be_created_when_ensure_force_then_what_was_there_is_put_back`, `given_another_link_and_a_new_one_that_cannot_be_created_when_ensure_then_the_old_is_put_back` (another link), `given_a_file_where_no_link_can_be_made_when_apply_force_then_the_file_is_back_and_no_bak_is_left` (windows; the error and the exit code), `given_what_was_moved_aside_cannot_come_back_when_put_back_then_where_it_is_and_why_are_told` (when it cannot be put back), `given_a_new_file_took_the_place_when_put_back_then_both_files_stay_and_the_old_is_named` (another program has made a new file there) | as Then |
 
 ## `remove`
 
