@@ -384,14 +384,18 @@ Linux or `$USERPROFILE/.config` on Windows), `~`.
   by `/`, on Windows also by `\`. Otherwise it stays as written: `~.config/app`
   and `~name/app` are not full paths and are refused. The home folder of another
   user has to be written as a full path.
-- After `~` and variables are expanded, `dst` must be a full path, as
-  `dotfiles_root` must be (section 7.10). A variable that is not set and has no
-  fallback stays as written, so a `dst` that begins with one is not a full path.
-  `apply` then reports an error that names the file and the value, makes no link
-  of that tool, goes on with the other tools, and exits with code 1. `status`,
-  `diff` and `doctor` report it as a fault and go on with the other links.
-  `remove` reports it as a link it did not delete, deletes the other links of
-  the tool, disables the tool, and exits with code 2.
+- Every variable in `dst`, except one inside a default, must be set, or have a
+  fallback or a default, and after `~` and variables are expanded, `dst` must be
+  a full path, as `dotfiles_root` must be (section 7.10). When one of the two
+  does not hold, the destination is refused. `apply` reports an error that names
+  the file, the value and the variable that is not set, makes no link of that
+  tool, goes on with the other tools, and exits with code 1. `status`, `diff`
+  and `doctor` report it as a fault and go on with the other links. `remove`
+  reports it as a link it did not delete, deletes the other links of the tool,
+  disables the tool, and exits with code 2.
+- `${NAME:-value}` gives the default `value` when `NAME` is not set and has no
+  fallback. A variable set to an empty value counts as set. A variable in the
+  default is not expanded. `$$` stands for one `$` in a name.
 
 ### 7.10 `config.toml` schema
 
@@ -405,11 +409,13 @@ Lives at `$XDG_CONFIG_HOME/dotfm/config.toml` (falling back to
 overrides this path, primarily for tests.
 
 - `dotfiles_root` is a full path, `~` alone, or a path that begins with `~/` or
-  a set environment variable whose value is a full path; `~` and variables are
+  with a variable and is a full path after expansion; `~` and variables are
   expanded as in `dst`, while a full path is used as written without expansion;
   on Windows, a path beginning with `\` or `/` counts as a full path; any other
   path stops the command with an error naming the config file and value, changes
-  nothing, and exits with code 1.
+  nothing, and exits with code 1. Where variables are expanded, each, except one
+  inside a default, must be set, or have a fallback or a default; a variable
+  with none of these is named in the error.
 - When the key is absent or is not a string, and `--dotfiles` is not given, the
   command stops with an error that names the config file and the key, changes
   nothing, and exits with code 1.

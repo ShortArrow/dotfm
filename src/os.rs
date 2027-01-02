@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
+use crate::error::Error;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Os {
     Windows,
@@ -31,25 +33,12 @@ impl Os {
 /// - `$XDG_CONFIG_HOME` -> `$HOME/.config` (or `$USERPROFILE/.config` on Windows) if unset
 /// - `~` -> `$HOME` (or `$USERPROFILE` on Windows)
 pub fn expand(path: &str) -> Result<PathBuf> {
-    let mut out = shellexpand::env_with_context(path, |var| -> Result<Option<String>, String> {
-        // First try the real environment.
-        if let Ok(v) = std::env::var(var) {
-            return Ok(Some(v));
-        }
-        // Fallbacks for variables that are commonly missing.
-        match var {
-            "XDG_CONFIG_HOME" => {
-                let home = home_dir_string().ok_or_else(|| "no HOME/USERPROFILE".to_string())?;
-                let mut p = PathBuf::from(home);
-                p.push(".config");
-                Ok(Some(p.to_string_lossy().into_owned()))
-            }
-            "HOME" => Ok(home_dir_string()),
-            "USERPROFILE" => Ok(home_dir_string()),
-            _ => Ok(None),
-        }
+    let mut out = shellexpand::env_with_context(path, |var| {
+        value_or_fallback(var)
+            .map(Some)
+            .ok_or_else(|| Error::VariableNotSet { name: var.into() })
     })
-    .map_err(|e| anyhow::anyhow!("failed to expand variables in {path}: {e}"))?
+    .map_err(|e| e.cause)?
     .into_owned();
 
     if begins_with_the_home_folder(&out) {
@@ -59,6 +48,17 @@ pub fn expand(path: &str) -> Result<PathBuf> {
     }
 
     Ok(PathBuf::from(out))
+}
+
+fn value_or_fallback(var: &str) -> Option<String> {
+    std::env::var(var).ok().or_else(|| match var {
+        "XDG_CONFIG_HOME" => {
+            let config = PathBuf::from(home_dir_string()?).join(".config");
+            Some(config.to_string_lossy().into_owned())
+        }
+        "HOME" | "USERPROFILE" => home_dir_string(),
+        _ => None,
+    })
 }
 
 fn begins_with_the_home_folder(path: &str) -> bool {

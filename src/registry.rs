@@ -140,7 +140,13 @@ impl LinkSpec {
         let Some(dst_raw) = self.dst.pick(os) else {
             return Ok(None);
         };
-        let dst_base = dst_expand(dst_raw)?;
+        let dst_base = dst_expand(dst_raw).with_context(|| {
+            let registry = dotfiles_root.join(FILE_NAME);
+            format!(
+                "in the file {}, the destination \"{dst_raw}\" cannot be used",
+                registry.display()
+            )
+        })?;
         if !dst_base.has_root() {
             return Err(Error::DestinationRelative {
                 registry: dotfiles_root.join(FILE_NAME),
