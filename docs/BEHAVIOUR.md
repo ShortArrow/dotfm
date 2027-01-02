@@ -4,7 +4,7 @@ What a user can do with `dotfm`, in each state that changes the outcome, and wha
 Each row is one Given / When / Then.
 **Pinned** names the tests that fail if the row stops holding; a note in parentheses says where a test does not run (`unix`, `windows`) or which part of the row it covers.
 **Today** says whether the current behaviour matches Then.
-A row that differs carries an id (`D17`…), has `none (differs today)` as Pinned, and names the test that shows today's behaviour; the rows are listed again at the end.
+A row that differs carries an id (`D19`…), has `none (differs today)` as Pinned, and names the test that shows today's behaviour; the rows are listed again at the end.
 
 ## What keeps this table true
 
@@ -142,7 +142,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P10 | occupied, and `<dst>.bak` exists | `apply --force` | error names the `.bak`; both files untouched | `ensure_force_keeps_an_existing_backup` | as Then |
 | P11 | a link points somewhere else | `apply` | the link is re-pointed | `given_a_link_that_points_somewhere_else_when_apply_then_it_is_pointed_at_the_source`, `ensure_replaces_wrong_dir_symlink` (windows, a directory link) | as Then |
 | P12 | source gone | `apply` | error names the missing source; exit 1 | `given_a_source_that_is_gone_when_apply_then_the_source_is_named_and_exit_is_1` | as Then |
-| P13 | a file sits where a parent folder of a destination is needed | `apply`, and `--dry-run apply` | error names that file; the dry run reports the same | none (differs today) | **D17** on Linux and macOS the error is the system's "Not a directory" for the destination and does not name the file in the way; no link is made; shown by `given_a_file_where_a_folder_is_needed_when_apply_then_today_the_blocking_file_is_not_named`; on Windows the row holds, by `given_a_file_where_a_folder_is_needed_when_apply_or_dry_run_apply_then_that_file_is_named`; that no link is made is also held by `apply_creates_no_link_when_a_later_parent_cannot_be_created` and `dry_run_apply_reports_a_parent_that_cannot_be_created` |
+| P13 | a file sits where a parent folder of a destination is needed | `apply`, and `--dry-run apply` | error names that file; the dry run reports the same; no link of the tool is made; the file stays; exit 1 | `given_a_file_where_a_folder_is_needed_when_apply_or_dry_run_apply_then_that_file_is_named`, `apply_creates_no_link_when_a_later_parent_cannot_be_created` (no link), `dry_run_apply_reports_a_parent_that_cannot_be_created` (the dry run) | as Then |
 | P14 | enabled | `--dry-run apply` | prints what would be linked; nothing changes | `given_an_enabled_tool_when_dry_run_apply_then_the_links_are_named_and_none_is_made` | as Then |
 | P15 | applied | `apply --relink` | every correct link is made again and still points at its source | `given_applied_links_when_apply_relink_then_each_link_is_made_again_and_still_correct` | as Then |
 | P16 | tool with `post_apply` | `apply` / `--dry-run apply` | the hook runs after the links / is only named | `given_a_tool_with_a_hook_when_apply_then_it_runs_and_when_dry_run_apply_it_is_only_named`, `post_apply_hook_runs_and_respects_dry_run` (unix) | as Then |
@@ -315,6 +315,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | X9 | config whose `dotfiles_root` is "~/<folder>", "$HOME/<folder>" or "${HOME}/<folder>" | `list`, `apply`, `status`, `remove bar` | the folder under the home folder is used; the link opens the source; exit 0 | `given_dotfiles_root_begins_with_the_home_folder_sign_when_any_command_then_it_is_expanded` | as Then |
 | X10 | config whose `dotfiles_root` is a relative path, also when that folder exists where dotfm is started | `apply`, `--dry-run apply`, `status`, `diff`, `list`, `doctor`, `add foo`, `remove bar` | error names the config file, the key and the value; no link is made or deleted and the config stays as it was; exit 1. With --dotfiles the command works. | `given_a_relative_dotfiles_root_when_any_command_then_error_names_it_and_nothing_changes` | as Then |
 | X11 | config whose `dotfiles_root` is a full path with a folder named `$HOME` in it | `apply` | the path is used as written, without expansion; the link opens the source; exit code 0 | `given_a_full_dotfiles_root_with_a_variable_name_in_it_when_apply_then_it_is_used_as_written` | as Then |
+| X12 | applied, and then a file sits where a parent folder of a destination was | `status`, `diff`, `doctor`, `remove foo` | what each command prints, its exit code, the config and the other links are the same as when nothing is at the place of that folder; the file stays | `given_a_file_where_a_folder_is_needed_when_the_links_are_checked_then_they_are_as_if_it_were_absent` | as Then |
 
 ## Rows that differ from what the user expects
 
@@ -322,7 +323,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D17 | P13 | on Linux and macOS, a file where a folder is needed gives "Not a directory" for the destination, not the name of the file in the way |
 | D19 | R21 | a tool's old link stays unreported when its registry entry returns with another destination |
 | D21 | C13 | the tool is said to be not for this OS, but its doctor script still runs; exit 2 if the script fails |
 | D14 | X6 | `--verbose` prints nothing more than a run without it |

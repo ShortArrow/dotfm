@@ -254,6 +254,10 @@ Existing managers do not solve all of the above simultaneously:
   place), the tool stops with an error naming each such link before any of
   its links is created, replaced or backed up. `--dry-run` reports the same
   errors. The other tools of the run are still applied.
+- When a file sits where a parent folder of a destination is needed, nothing is
+  at that destination: `status`, `diff` and `doctor` show the link as missing,
+  `remove` skips it, and each goes on with the rest. `apply` names the file in
+  the way and says to move or delete it. This is the same on every system.
 - Then run any `post_apply` hooks (array of command tokens) for that tool.
 - For tools declared with `script` only, run the platform-appropriate script
   (`pwsh` on Windows, `bash` on Linux).
