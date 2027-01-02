@@ -4753,3 +4753,39 @@ fn given_a_full_dotfiles_root_with_a_variable_name_in_it_when_apply_then_it_is_u
         "c from dotfiles"
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn given_a_file_where_no_link_can_be_made_when_apply_force_then_the_file_is_back_and_no_bak_is_left()
+ {
+    let world = World::enabled(&["foo"]);
+    std::fs::remove_file(world.root.path().join("foo/b")).unwrap();
+    std::fs::create_dir(world.root.path().join("foo/b")).unwrap();
+    std::fs::create_dir(world.at("sub")).unwrap();
+    std::fs::write(world.at("sub/b"), "mine").unwrap();
+
+    let ran =
+        while_no_folder_can_be_added_to(&world.at("sub"), || world.run(&["apply", "--force"]));
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert!(ran.err.contains("creating symlink"), "{ran:?}");
+    assert_eq!(std::fs::read_to_string(world.at("sub/b")).unwrap(), "mine");
+    assert!(!world.at("sub/b.bak").exists(), "{ran:?}");
+}
+
+#[cfg(windows)]
+fn while_no_folder_can_be_added_to<T>(folder: &Path, act: impl FnOnce() -> T) -> T {
+    let everyone = "*S-1-1-0";
+    let icacls = |rule: [&str; 2]| {
+        let done = Command::new("icacls")
+            .arg(folder)
+            .args(rule)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+    };
+    icacls(["/deny", &format!("{everyone}:(AD)")]);
+    let done = act();
+    icacls(["/remove:d", everyone]);
+    done
+}

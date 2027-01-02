@@ -735,18 +735,49 @@ mod backup_tests {
         std::fs::write(&dst, "original").unwrap();
 
         let Ok(change) = ensure(&src, &dst, Places::none(), true, false, false) else {
-            // Creating the link needs Developer Mode or elevation on Windows;
-            // the backup itself is what this test is about.
-            assert_eq!(
-                std::fs::read_to_string(dir.path().join("dst.bak")).unwrap(),
-                "original"
-            );
+            // Creating the link needs Developer Mode or elevation on Windows.
+            assert_eq!(std::fs::read_to_string(&dst).unwrap(), "original");
+            assert!(!dir.path().join("dst.bak").exists());
             return;
         };
         assert_eq!(change, Change::BackedUpAndReplaced);
         assert_eq!(
             std::fs::read_to_string(dir.path().join("dst.bak")).unwrap(),
             "original"
+        );
+    }
+
+    #[test]
+    fn given_a_link_that_cannot_be_created_when_ensure_force_then_what_was_there_is_put_back() {
+        let dir = tempdir().unwrap();
+        let no_system_takes_this_name = dir.path().join("src\0");
+        let file = dir.path().join("file");
+        std::fs::write(&file, "mine").unwrap();
+        let folder = dir.path().join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("inside"), "mine").unwrap();
+
+        for dst in [&file, &folder] {
+            let refused = ensure(
+                &no_system_takes_this_name,
+                dst,
+                Places::none(),
+                true,
+                false,
+                false,
+            )
+            .unwrap_err();
+
+            assert!(
+                format!("{refused:#}").contains("creating symlink"),
+                "{refused:#}"
+            );
+            assert!(!backup_path(dst).exists(), "{}", dst.display());
+        }
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
+        assert_eq!(
+            std::fs::read_to_string(folder.join("inside")).unwrap(),
+            "mine"
         );
     }
 }
