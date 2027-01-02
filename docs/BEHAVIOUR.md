@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints fifteen, of 386 changes tried. Three change nothing a user can see, or are named by a row:
+On Windows it prints fifteen, of 406 changes tried. Three change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace Config::set_dotfiles_root with ()`: no command calls that function;
@@ -217,6 +217,11 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P89 | one of the two destinations of `bar` has a variable that is set to an empty value and has no fallback and no default | `--dry-run apply` | error names the tool, `dotfm.toml`, the destination as written and the variable; no link of `bar` is made; exit 1 | `given_an_empty_variable_without_a_default_when_apply_then_that_tool_fails_and_names_it` | as Then |
 | P90 | `HOME`, `USERPROFILE` or `XDG_CONFIG_HOME` is set to an empty value, a name for the home folder still has a value, and one of the two destinations of `bar` begins with the empty variable, or with `~/` while `HOME` is empty | `--dry-run apply` | the fallback is used as if the variable were not set; exit 0 | `given_an_empty_variable_that_has_a_fallback_when_apply_then_the_fallback_is_used` | as Then |
 | P91 | `HOME` is set to an empty value, `USERPROFILE` is empty or not set, and one of the two destinations of `bar` begins with `~/` or `$HOME/` | `--dry-run apply` | the destination is refused, and nothing is made at the top of the disk; exit 1 | `given_no_home_folder_but_empty_names_for_it_when_apply_then_that_tool_fails` | as Then |
+| P92 | two links of `bar` have different sources and one destination, written in the same way, with `~`, with a slash at its end, with `..`, through a linked folder, or, on Windows and macOS, in other letter case | `--dry-run apply`, `apply`, `apply --force` | `bar` fails, and the error names the destination and both sources; no link of `bar` is made; the other tool is applied; exit 1 | `given_a_tool_with_two_sources_for_one_destination_when_apply_then_it_fails_and_names_both`, `given_a_relative_link_behind_a_junction_when_apply_then_the_place_is_where_windows_leads` (Windows) | as Then |
+| P93 | foo and bar are applied; then a link of bar gets a destination of foo, with a different source | `apply`, `apply foo`, `apply bar`, `apply --force`, `apply --relink` | each tool that is applied fails, and its error names the destination, both sources and the other tool; the link that is there stays; exit 1 | `given_two_tools_with_one_destination_when_apply_then_both_fail_and_the_link_stays` | as Then |
+| P94 | two links have one destination, and they have the same source, or one is of a tool that is not enabled or not for this OS | `apply` | the link is made; exit 0 | `given_one_destination_twice_without_a_contradiction_when_apply_then_it_is_linked` | as Then |
+| P95 | two tools have different sources, and the destination of one goes through a linked folder and then `..`, so that it is another place than the destination of the other | `apply` | both links are made; exit 0 | `given_a_destination_that_leaves_a_linked_folder_when_apply_then_it_is_another_place` (unix) | as Then |
+| P96 | two tools have different sources, and the destination of one goes through a file and then `..`, so that it cannot be made | `apply` | that tool fails and the other one is linked; exit 1 | `given_a_destination_that_goes_through_a_file_when_apply_then_only_its_own_tool_fails` (unix) | as Then |
 
 ## `remove`
 

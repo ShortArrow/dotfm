@@ -5521,3 +5521,184 @@ fn given_a_misspelled_key_that_a_link_needs_when_apply_then_the_warning_comes_be
     assert!(ran.err.contains("missing field `dst`"), "{ran:?}");
     assert!(!world.is_link("a"), "{ran:?}");
 }
+
+/// A link of `tool` from `source` to `destination`, as `dotfm.toml` writes it.
+fn a_link(tool: &str, source: &str, destination: &str) -> String {
+    format!(
+        "[[tools.{tool}.links]]\nsrc = '{source}'\n\
+         dst.windows = '{destination}'\ndst.linux = '{destination}'\n"
+    )
+}
+
+/// How many lines on stderr say that `destination` has another source in `tool`.
+fn times_named(ran: &Ran, destination: &Path, sources: [&str; 2], tool: &str) -> usize {
+    let with_slashes = |text: &str| text.replace('\\', "/");
+    let destination = with_slashes(&destination.display().to_string());
+    with_slashes(&ran.err)
+        .lines()
+        .filter(|line| {
+            line.contains(&destination)
+                && sources.iter().all(|source| line.contains(source))
+                && line.contains(&format!("`{tool}`"))
+        })
+        .count()
+}
+
+#[test]
+fn given_a_tool_with_two_sources_for_one_destination_when_apply_then_it_fails_and_names_both() {
+    let other_case = if cfg!(any(windows, target_os = "macos")) {
+        "$HOME/Locked/C"
+    } else {
+        "$HOME/locked/c"
+    };
+    for written in [
+        "$HOME/locked/c",
+        "~/locked/c",
+        "$HOME/locked/c/",
+        "$HOME/new/../locked/c",
+        "$HOME/home/locked/c",
+        "$HOME/new/../home/locked/c",
+        other_case,
+    ] {
+        for args in [
+            &["--dry-run", "apply"][..],
+            &["apply"],
+            &["apply", "--force"],
+        ] {
+            let world = world_whose_registry_also_says(
+                World::enabled(&["foo", "bar"]),
+                &a_link("bar", "elsewhere/e", written),
+            );
+            link_folder_by_hand(&world.at(""), &world.at("home"));
+
+            let ran = world.run(args);
+
+            assert_eq!(ran.code, 1, "{written}: {args:?}: {ran:?}");
+            assert_eq!(
+                times_named(&ran, &world.at("locked/c"), ["bar/c", "elsewhere/e"], "bar"),
+                1,
+                "{written}: {args:?}: {ran:?}"
+            );
+            assert!(!world.is_link("locked/c"), "{written}: {args:?}: {ran:?}");
+            assert_eq!(world.is_link("a"), args[0] == "apply", "{ran:?}");
+        }
+    }
+}
+
+#[test]
+fn given_two_tools_with_one_destination_when_apply_then_both_fail_and_the_link_stays() {
+    for args in [
+        &["apply"][..],
+        &["apply", "foo"],
+        &["apply", "bar"],
+        &["apply", "--force"],
+        &["apply", "--relink"],
+    ] {
+        let world = world_whose_registry_also_says(
+            World::applied(&["foo", "bar"]),
+            &a_link("bar", "elsewhere/e", "$HOME/a"),
+        );
+        let before = world.target("a");
+
+        let ran = world.run(args);
+
+        assert_eq!(ran.code, 1, "{args:?}: {ran:?}");
+        for (tool, other) in [("foo", "bar"), ("bar", "foo")] {
+            let applied = args
+                .get(1)
+                .is_none_or(|a| a.starts_with("--") || *a == tool);
+            assert_eq!(
+                times_named(&ran, &world.at("a"), ["foo/a", "elsewhere/e"], other),
+                usize::from(applied),
+                "{args:?}: {ran:?}"
+            );
+        }
+        assert_eq!(world.target("a"), before, "{args:?}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_one_destination_twice_without_a_contradiction_when_apply_then_it_is_linked() {
+    let only_elsewhere = "[tools.other]\nplatforms = ['nowhere']\n".to_string();
+    for (enabled, text) in [
+        (&["foo", "bar"][..], a_link("bar", "foo/a", "$HOME/a")),
+        (&["foo"], a_link("foo", "foo/a", "$HOME/a")),
+        (&["foo"], a_link("bar", "elsewhere/e", "$HOME/a")),
+        (&["foo"], a_link("foo", "elsewhere/e", "$HOME/new/a")),
+        (
+            &["foo", "other"],
+            only_elsewhere + &a_link("other", "elsewhere/e", "$HOME/a"),
+        ),
+    ] {
+        let world = world_whose_registry_also_says(World::enabled(enabled), &text);
+
+        let ran = world.run(&["apply"]);
+
+        assert_eq!(ran.code, 0, "{text}: {ran:?}");
+        assert!(world.target("a").ends_with("foo/a"), "{text}: {ran:?}");
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn given_a_destination_that_leaves_a_linked_folder_when_apply_then_it_is_another_place() {
+    for written in ["$HOME/way/../a", "$HOME/new/../way/../a"] {
+        let world = world_whose_registry_also_says(
+            World::enabled(&["foo", "bar"]),
+            &a_link("bar", "elsewhere/e", written),
+        );
+        std::fs::create_dir_all(world.at("deep/inner")).unwrap();
+        link_folder_by_hand(&world.at("deep/inner"), &world.at("way"));
+
+        let ran = world.run(&["apply"]);
+
+        assert_eq!(ran.code, 0, "{written}: {ran:?}");
+        assert!(world.target("a").ends_with("foo/a"), "{written}: {ran:?}");
+        assert!(
+            world.target("deep/a").ends_with("elsewhere/e"),
+            "{written}: {ran:?}"
+        );
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn given_a_destination_that_goes_through_a_file_when_apply_then_only_its_own_tool_fails() {
+    let world = world_whose_registry_also_says(
+        World::enabled(&["foo", "bar"]),
+        &a_link("bar", "elsewhere/e", "$HOME/file/../a"),
+    );
+    std::fs::write(world.at("file"), "a file").unwrap();
+
+    let ran = world.run(&["apply"]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert!(world.target("a").ends_with("foo/a"), "{ran:?}");
+    assert!(!world.is_link("locked/c"), "{ran:?}");
+}
+
+#[test]
+#[cfg(windows)]
+fn given_a_relative_link_behind_a_junction_when_apply_then_the_place_is_where_windows_leads() {
+    for (destination, exit) in [("$HOME/y/new/o", 1), ("$HOME/deep/y/new/o", 0)] {
+        let world = world_whose_registry_also_says(
+            World::enabled(&["bar"]),
+            &(a_link("bar", "foo/a", destination)
+                + &a_link("bar", "elsewhere/e", "$HOME/jn/rel/new/o")),
+        );
+        std::fs::create_dir_all(world.at("deep/x")).unwrap();
+        std::fs::create_dir_all(world.at("deep/y")).unwrap();
+        std::fs::create_dir_all(world.at("y")).unwrap();
+        junction(&world.at("deep").join("x"), &world.at("jn"));
+        link_folder_by_hand(Path::new("..\\y"), &world.at("deep/x/rel"));
+
+        let ran = world.run(&["apply"]);
+
+        assert_eq!(ran.code, exit, "{destination}: {ran:?}");
+        assert_eq!(
+            world.is_link("y/new/o"),
+            exit == 0,
+            "{destination}: {ran:?}"
+        );
+    }
+}

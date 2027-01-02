@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result};
@@ -63,6 +63,7 @@ pub fn run_with(
         return Ok(ExitCode::SUCCESS);
     }
 
+    let planned = planned_links(reg, &enabled, root, current_os);
     let mut failed = 0usize;
 
     for name in &targets {
@@ -77,11 +78,18 @@ pub fn run_with(
         }
 
         println!("{} {name}", icons.tool_header);
-        let ok = apply_tool(tool, root, current_os, opts, icons)
-            .map_err(|e| {
-                eprintln!("  ! {name}: {e:#}");
-            })
-            .is_ok();
+        let ok = apply_tool(
+            tool,
+            contradictions(&planned, name),
+            root,
+            current_os,
+            opts,
+            icons,
+        )
+        .map_err(|e| {
+            eprintln!("  ! {name}: {e:#}");
+        })
+        .is_ok();
         if !ok {
             failed += 1;
         }
@@ -95,8 +103,58 @@ pub fn run_with(
     }
 }
 
+struct Planned<'a> {
+    tool: &'a str,
+    link: ResolvedLink,
+    place: PathBuf,
+}
+
+/// The links of the enabled tools for this OS. A link whose destination cannot be used is left out; applying its own tool reports it.
+fn planned_links<'a>(
+    reg: &Registry,
+    enabled: &'a [String],
+    root: &Path,
+    current_os: Os,
+) -> Vec<Planned<'a>> {
+    let links_of = |name: &'a String| {
+        let tool = reg.tools.get(name).filter(|t| t.supports(current_os));
+        let links = tool.into_iter().flat_map(|tool| &tool.links);
+        links
+            .filter_map(|link| link.resolve(root, current_os, os::expand).ok().flatten())
+            .flatten()
+            .map(move |link| Planned {
+                tool: name,
+                place: link::place_on_disk(&link.dst),
+                link,
+            })
+    };
+    enabled.iter().flat_map(links_of).collect()
+}
+
+fn contradictions(planned: &[Planned], tool: &str) -> Vec<Error> {
+    let other_source = |(at, own): (usize, &Planned)| {
+        let told_already = |before: usize, other: &Planned| other.tool == tool && before < at;
+        let (_, other) = planned.iter().enumerate().find(|(before, other)| {
+            other.place == own.place
+                && !told_already(*before, other)
+                && !link::paths_equal(&other.link.src, &own.link.src)
+        })?;
+        Some(Error::TwoSources {
+            path: own.link.dst.clone(),
+            src: own.link.src.clone(),
+            tool: other.tool.to_string(),
+            other: other.link.src.clone(),
+        })
+    };
+    let all = planned.iter().enumerate();
+    all.filter(|(_, link)| link.tool == tool)
+        .filter_map(other_source)
+        .collect()
+}
+
 fn apply_tool(
     tool: &Tool,
+    contradictions: Vec<Error>,
     root: &Path,
     current_os: Os,
     opts: ApplyOptions,
@@ -117,9 +175,13 @@ fn apply_tool(
         dotfiles_root: root,
         homes: &homes,
     };
-    let blocked: Vec<String> = items
+    let cannot_be_made = items
         .iter()
-        .filter_map(|item| ensure_link(item, places, opts.force, true, opts.relink).err())
+        .filter_map(|item| ensure_link(item, places, opts.force, true, opts.relink).err());
+    let blocked: Vec<String> = contradictions
+        .into_iter()
+        .map(anyhow::Error::from)
+        .chain(cannot_be_made)
         .map(|e| format!("{e:#}"))
         .collect();
     if !blocked.is_empty() {

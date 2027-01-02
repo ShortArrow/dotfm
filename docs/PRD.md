@@ -230,6 +230,15 @@ Existing managers do not solve all of the above simultaneously:
   `dotfm.toml` is used instead when the folder can be entered but not listed.
   On macOS, it is also used when the name in `dotfm.toml` and the name stored
   on disk differ in more than letter case, such as in how an accent is stored.
+- Two links of enabled tools may not have one destination and different sources.
+  `apply` makes and changes no link of a tool that has such a link and does not
+  run its script or hooks, also when only one of the two tools is named. The
+  error names the destination, both sources and the tool of the other link; when
+  dotfm cannot work out a destination of the tool, for example because a
+  variable is not set, that error is shown instead. Destinations are compared as
+  the folders stand when `apply` starts; on Windows and macOS, letter case does
+  not count. Tools that are not for this OS do not count. Two links with one
+  destination and the same source are allowed.
 - A symlink or junction outside the dotfiles folder can itself lead into the
   dotfiles folder, and the folder of a destination can be reached through it. A
   file, folder or link at that destination is then part of the dotfiles folder.
