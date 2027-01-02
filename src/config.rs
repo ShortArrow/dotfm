@@ -22,7 +22,7 @@ impl Config {
     ///
     /// Can be overridden for testing with the `DOTFM_CONFIG` environment variable.
     pub fn default_path() -> Result<PathBuf> {
-        if let Ok(p) = std::env::var("DOTFM_CONFIG") {
+        if let Some(p) = os::variable("DOTFM_CONFIG") {
             return Ok(PathBuf::from(p));
         }
         os::expand("$XDG_CONFIG_HOME/dotfm/config.toml")

@@ -394,12 +394,13 @@ Linux or `$USERPROFILE/.config` on Windows), `~`.
   link it did not delete, deletes the other links of the tool, disables the
   tool, and exits with code 2.
 - `${NAME:-value}` gives the default `value` when `NAME` is not set and has no
-  fallback. A variable set to an empty value counts as set. The default is
-  expanded in the same way, and only when it is used, so a variable in a default
-  that is not used need not be set. A default ends at the first `}` that closes
-  no `${` inside it, so a default cannot have a `}` as a plain character. `$$`
-  stands for one `$` in a name. A `${` without a name or without its `}` is
-  refused. Any other `$` stays as written.
+  fallback. An environment variable that is set to an empty value counts as not
+  set. The default is expanded in the same way, and only when it is used, so a
+  variable in a default that is not used need not be set. A default ends at the
+  first `}` that closes no `${` inside it, so a default cannot have a `}` as a
+  plain character. The default may be empty, as in `${NAME:-}`, for a part of
+  the path that may be missing. `$$` stands for one `$` in a name. A `${`
+  without a name or without its `}` is refused. Any other `$` stays as written.
 
 ### 7.10 `config.toml` schema
 
@@ -410,7 +411,8 @@ enabled = ["tool1", "tool2"]
 
 Lives at `$XDG_CONFIG_HOME/dotfm/config.toml` (falling back to
 `$HOME/.config/dotfm/config.toml`). The `DOTFM_CONFIG` environment variable
-overrides this path, primarily for tests.
+overrides this path, primarily for tests. An environment variable that is set to
+an empty value counts as not set.
 
 - `dotfiles_root` is a full path, `~` alone, or a path that begins with `~/` or
   with a variable and is a full path after expansion; `~` and variables are

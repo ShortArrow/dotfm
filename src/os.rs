@@ -45,7 +45,7 @@ pub fn expand(path: &str) -> Result<PathBuf> {
 }
 
 fn value_or_fallback(var: &str) -> Option<String> {
-    std::env::var(var).ok().or_else(|| match var {
+    variable(var).or_else(|| match var {
         "XDG_CONFIG_HOME" => {
             let config = PathBuf::from(home_dir_string()?).join(".config");
             Some(config.to_string_lossy().into_owned())
@@ -62,16 +62,19 @@ fn begins_with_the_home_folder(path: &str) -> bool {
 
 pub fn home_folders() -> Vec<PathBuf> {
     ["HOME", "USERPROFILE"]
-        .iter()
-        .filter_map(std::env::var_os)
+        .into_iter()
+        .filter_map(variable)
         .map(PathBuf::from)
         .collect()
 }
 
 fn home_dir_string() -> Option<String> {
-    std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .ok()
+    variable("HOME").or_else(|| variable("USERPROFILE"))
+}
+
+/// The value of the environment variable `name`, or nothing when it is not set or is empty.
+pub fn variable(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.is_empty())
 }
 
 #[cfg(test)]
