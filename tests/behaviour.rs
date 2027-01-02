@@ -5380,3 +5380,144 @@ fn given_no_place_for_the_config_when_init_then_it_fails_and_makes_nothing_in_th
         assert!(!world.root.path().join(".config").exists(), "{ran:?}");
     }
 }
+
+fn world_whose_registry_also_says(world: World, text: &str) -> World {
+    let registry = world.root.path().join("dotfm.toml");
+    let before = std::fs::read_to_string(&registry).unwrap();
+    std::fs::write(&registry, format!("{before}\n{text}\n")).unwrap();
+    world
+}
+
+/// The warnings on stderr that name `key` and the `dotfm.toml` of `world`.
+fn warnings_about<'a>(world: &World, ran: &'a Ran, key: &str) -> Vec<&'a str> {
+    let registry = world.root.path().join("dotfm.toml").display().to_string();
+    ran.err
+        .lines()
+        .filter(|line| line.starts_with("warning: "))
+        .filter(|line| line.contains(&format!("`{key}`")) && line.contains(&registry))
+        .collect()
+}
+
+const A_DESTINATION: &str = "dst.windows = '$HOME/n'\ndst.linux = '$HOME/n'";
+
+#[test]
+fn given_a_misspelled_key_in_the_registry_when_apply_then_it_is_named_and_the_rest_is_applied() {
+    let link = |rest: &str| format!("[[tools.n.links]]\n{rest}\n{A_DESTINATION}");
+    for (text, key) in [
+        ("[tool.n]".to_string(), "tool"),
+        (
+            "[tools.n]\nplatform = ['linux']".to_string(),
+            "tools.n.platform",
+        ),
+        (
+            "[[tools.n.link]]\nsrc = 'foo/a'".to_string(),
+            "tools.n.link",
+        ),
+        (link("src = 'foo/a'\ndest = 'x'"), "tools.n.links.dest"),
+        (
+            link("src = 'foo/a'\ndst.window = 'x'"),
+            "tools.n.links.dst.window",
+        ),
+        (
+            link("src = { dir = 'foo', includes = ['a'] }"),
+            "tools.n.links.src.includes",
+        ),
+        (
+            "[[tools.n.post_apply]]\nrun = ['x']\nosx = ['linux']".to_string(),
+            "tools.n.post_apply.osx",
+        ),
+        (
+            "[tools.n.script]\nwin = 'x'".to_string(),
+            "tools.n.script.win",
+        ),
+        (
+            "[tools.n.unscript]\nwin = 'x'".to_string(),
+            "tools.n.unscript.win",
+        ),
+        (
+            "[tools.n.doctor]\nwin = 'x'".to_string(),
+            "tools.n.doctor.win",
+        ),
+        (
+            "[tools.\"a.b\"]\nnote = 'x'".to_string(),
+            "tools.\"a.b\".note",
+        ),
+    ] {
+        let world = world_whose_registry_also_says(World::enabled(&["foo"]), &text);
+
+        let ran = world.run(&["apply"]);
+
+        assert_eq!(ran.code, 0, "{key}: {ran:?}");
+        assert_eq!(warnings_about(&world, &ran, key).len(), 1, "{key}: {ran:?}");
+        assert!(world.is_link("a"), "{key}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_a_misspelled_key_written_twice_when_any_command_then_it_is_named_once_on_stderr() {
+    let text = format!(
+        "[[tools.n.links]]\nsrc = 'foo/a'\ndest = 'x'\n{A_DESTINATION}\n\
+         [[tools.n.links]]\nsrc = 'foo/b'\ndest = 'y'\n{A_DESTINATION}"
+    );
+    for args in [
+        &["apply"][..],
+        &["--dry-run", "apply"],
+        &["add", "bar"],
+        &["add", "bar", "--apply"],
+        &["add", "nosuch", "--apply"],
+        &["remove", "foo"],
+        &["status"],
+        &["diff"],
+        &["list"],
+        &["doctor"],
+        &["init", "--force", "--dotfiles", "<root>"],
+    ] {
+        let world = world_whose_registry_also_says(World::enabled(&["foo"]), &text);
+        let root = world.root_arg();
+        let args: Vec<&str> = args
+            .iter()
+            .map(|arg| if *arg == "<root>" { &root } else { *arg })
+            .collect();
+
+        let ran = world.run(&args);
+
+        let named = warnings_about(&world, &ran, "tools.n.links.dest");
+        assert_eq!(named.len(), 1, "{args:?}: {ran:?}");
+        assert!(!ran.out.contains("tools.n"), "{args:?}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_every_documented_key_in_the_registry_when_list_then_there_is_no_warning() {
+    let text = format!(
+        "[tools.n]\ndescription = 'n'\nplatforms = ['windows', 'linux']\n\
+         script = {{ windows = 'x', linux = 'x' }}\n\
+         unscript = {{ windows = 'x', linux = 'x' }}\n\
+         doctor = {{ windows = 'x', linux = 'x' }}\n\
+         [[tools.n.links]]\nsrc = {{ dir = 'foo', include = ['a'] }}\n{A_DESTINATION}\n\
+         [[tools.n.post_apply]]\nrun = ['x']\nos = ['linux']"
+    );
+    let world = world_whose_registry_also_says(World::enabled(&["foo"]), &text);
+
+    let ran = world.run(&["list"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert_eq!(ran.err, "", "{ran:?}");
+}
+
+#[test]
+fn given_a_misspelled_key_that_a_link_needs_when_apply_then_the_warning_comes_before_the_error() {
+    let text = "[[tools.n.links]]\nsrc = 'foo/a'\ndest.windows = '$HOME/n'\ndest.linux = '$HOME/n'";
+    let world = world_whose_registry_also_says(World::enabled(&["foo"]), text);
+
+    let ran = world.run(&["apply"]);
+
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert_eq!(
+        warnings_about(&world, &ran, "tools.n.links.dest").len(),
+        1,
+        "{ran:?}"
+    );
+    assert!(ran.err.contains("missing field `dst`"), "{ran:?}");
+    assert!(!world.is_link("a"), "{ran:?}");
+}
