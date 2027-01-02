@@ -36,11 +36,14 @@ pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
             continue;
         }
         for link in &tool.links {
-            let resolved = link
-                .resolve(&root, current_os, os::expand)
-                .with_context(|| format!("resolving link for {name}"))?;
-            let Some(items) = resolved else {
-                continue;
+            let items = match link.resolve(&root, current_os, os::expand) {
+                Ok(Some(items)) => items,
+                Ok(None) => continue,
+                Err(e) => {
+                    println!("  {}  {e:#}", icons.wrong);
+                    any_bad = true;
+                    continue;
+                }
             };
             for item in items {
                 link::log_what_is_there(&item.src, &item.dst);

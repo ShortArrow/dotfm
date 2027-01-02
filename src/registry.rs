@@ -141,6 +141,13 @@ impl LinkSpec {
             return Ok(None);
         };
         let dst_base = dst_expand(dst_raw)?;
+        if !dst_base.has_root() {
+            return Err(Error::DestinationRelative {
+                registry: dotfiles_root.join(FILE_NAME),
+                value: dst_raw.clone(),
+            }
+            .into());
+        }
         match &self.src {
             LinkSrc::Path(p) => Ok(Some(vec![ResolvedLink {
                 src: dotfiles_root.join(p),

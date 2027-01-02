@@ -29,6 +29,11 @@ pub enum Error {
     )]
     DotfilesRootRelative { path: PathBuf, value: String },
 
+    #[error(
+        "in the file {registry}, the destination \"{value}\" does not give a full path; write the full path, or one that begins with ~ or with a variable that is set to a full path"
+    )]
+    DestinationRelative { registry: PathBuf, value: String },
+
     #[error("unknown tool `{name}`. available: {available}")]
     UnknownTool { name: String, available: String },
 

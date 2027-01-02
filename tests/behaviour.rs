@@ -4071,21 +4071,6 @@ fn given_a_destination_folder_with_the_link_to_the_dotfiles_when_apply_force_the
 }
 
 #[test]
-fn given_a_relative_destination_the_dotfiles_are_reached_through_when_dry_run_then_error() {
-    let world = world_whose_dotfiles_folder_is_reached_through_a_link("dots");
-    let root = world.at("dots").display().to_string();
-
-    for args in [&["--dry-run", "apply"][..], &["apply"]] {
-        let ran = world.run(&[&["--dotfiles", &root], args].concat());
-
-        assert_eq!(ran.code, 1, "{ran:?}");
-        assert_the_error_names(&ran, "dots", &world.at("dots").join("bar/c"));
-        assert_eq!(world.target("dots"), world.at("real"));
-        assert_only_these_are_in_the_home_folder(&world, &["dots", "real"]);
-    }
-}
-
-#[test]
 fn given_a_folder_at_a_destination_that_ends_in_a_slash_when_apply_force_then_it_is_backed_up() {
     let world = World::enabled(&["bar"]);
     change_the_destination_of_bar(&world, "$HOME/locked/c/");

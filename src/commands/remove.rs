@@ -4,6 +4,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 
 use crate::config::Config;
+use crate::error::Error;
 use crate::link::{self, Change, Places};
 use crate::os::{self, Os};
 use crate::registry::{self, Registry};
@@ -81,9 +82,17 @@ fn remove_each(
         };
 
         for link in &tool.links {
-            let resolved = link
-                .resolve(root, current_os, os::expand)
-                .with_context(|| format!("resolving link for tool {t}"))?;
+            let resolved = match link.resolve(root, current_os, os::expand) {
+                Err(e) if is_a_relative_destination(&e) => {
+                    any_skipped = true;
+                    println!(
+                        "  {}  {e}; a link made there earlier is not deleted",
+                        icons.skipped
+                    );
+                    continue;
+                }
+                resolved => resolved.with_context(|| format!("resolving link for tool {t}"))?,
+            };
             let Some(items) = resolved else {
                 continue;
             };
@@ -111,6 +120,13 @@ fn remove_each(
     }
 
     Ok(any_skipped)
+}
+
+fn is_a_relative_destination(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref(),
+        Some(Error::DestinationRelative { .. })
+    )
 }
 
 fn tell_that_its_links_stay(t: &str, dry_run: bool) {

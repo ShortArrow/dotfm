@@ -76,7 +76,7 @@ pub fn run_with(
         }
 
         println!("{} {name}", icons.tool_header);
-        let ok = apply_tool(name, tool, &root, current_os, opts, icons)
+        let ok = apply_tool(tool, &root, current_os, opts, icons)
             .map_err(|e| {
                 eprintln!("  ! {name}: {e:#}");
             })
@@ -95,7 +95,6 @@ pub fn run_with(
 }
 
 fn apply_tool(
-    name: &str,
     tool: &Tool,
     root: &Path,
     current_os: Os,
@@ -104,9 +103,7 @@ fn apply_tool(
 ) -> Result<()> {
     let mut items = Vec::new();
     for link in &tool.links {
-        let resolved = link
-            .resolve(root, current_os, os::expand)
-            .with_context(|| format!("resolving link for {name}"))?;
+        let resolved = link.resolve(root, current_os, os::expand)?;
         items.extend(resolved.into_iter().flatten());
     }
 
