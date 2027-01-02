@@ -25,7 +25,7 @@ impl Os {
     }
 }
 
-/// Expand `$VAR`, `${VAR}`, and leading `~` in a path string.
+/// Expand `$VAR`, `${VAR}`, and a leading `~` that stands alone or is followed by a path separator.
 ///
 /// In addition to the environment, falls back to sensible defaults:
 /// - `$XDG_CONFIG_HOME` -> `$HOME/.config` (or `$USERPROFILE/.config` on Windows) if unset
@@ -52,13 +52,18 @@ pub fn expand(path: &str) -> Result<PathBuf> {
     .map_err(|e| anyhow::anyhow!("failed to expand variables in {path}: {e}"))?
     .into_owned();
 
-    if out.starts_with('~') {
+    if begins_with_the_home_folder(&out) {
         let home = home_dir_string()
             .ok_or_else(|| anyhow::anyhow!("cannot expand ~ without HOME/USERPROFILE"))?;
         out.replace_range(..1, &home);
     }
 
     Ok(PathBuf::from(out))
+}
+
+fn begins_with_the_home_folder(path: &str) -> bool {
+    path.strip_prefix('~')
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(std::path::is_separator))
 }
 
 pub fn home_folders() -> Vec<PathBuf> {

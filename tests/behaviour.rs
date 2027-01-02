@@ -5008,3 +5008,69 @@ fn given_a_destination_that_is_not_a_full_path_when_remove_then_it_is_named_and_
         assert!(!world.config_text().contains("bar"), "{ran:?}");
     }
 }
+
+/// Values that begin with `~` and are not in the home folder of this user.
+fn values_with_a_tilde_and_no_slash() -> [&'static str; 2] {
+    ["~.apps/c", "~someone/c"]
+}
+
+#[test]
+fn given_a_destination_with_a_tilde_and_no_slash_when_apply_then_it_is_refused() {
+    for destination in values_with_a_tilde_and_no_slash() {
+        for args in [&["--dry-run", "apply"][..], &["apply"]] {
+            let world = world_whose_second_link_of_bar_goes_to(destination);
+            let started_in = TempDir::new().unwrap();
+            let mut beside_home = world.home.path().as_os_str().to_owned();
+            beside_home.push(&destination[1..]);
+
+            let ran = world.run_in(started_in.path(), args);
+
+            let folder_beside_home = Path::new(&beside_home).parent().unwrap();
+            let made = folder_beside_home.exists();
+            if made {
+                std::fs::remove_dir_all(folder_beside_home).unwrap();
+            }
+            assert!(!made, "{destination}: {args:?}: {ran:?}");
+            assert_eq!(ran.code, 1, "{destination}: {args:?}: {ran:?}");
+            assert_the_destination_is_refused(&world, destination, &ran.err);
+            assert!(!world.is_link("first"), "{destination}: {args:?}: {ran:?}");
+        }
+    }
+}
+
+#[test]
+fn given_a_destination_that_begins_with_a_tilde_and_a_slash_when_apply_then_it_is_in_the_home_folder()
+ {
+    let mut destinations = vec!["~/apps/c"];
+    if cfg!(windows) {
+        destinations.push("~\\apps\\c");
+    }
+    for destination in destinations {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run(&["apply"]);
+
+        assert_eq!(ran.code, 0, "{destination}: {ran:?}");
+        assert!(world.is_link("apps/c"), "{destination}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_a_dotfiles_root_with_a_tilde_and_no_slash_when_any_command_then_it_is_refused() {
+    for value in values_with_a_tilde_and_no_slash() {
+        let world = world_with_dotfiles_root_written_as(value);
+        for args in [&["apply"][..], &["status"], &["list"]] {
+            let ran = world.run(args);
+
+            assert_eq!(ran.code, 1, "{value}: {args:?}: {ran:?}");
+            for named in [
+                "dotfiles_root",
+                value,
+                &world.config().display().to_string(),
+            ] {
+                assert!(ran.err.contains(named), "{value}: {named}: {ran:?}");
+            }
+            assert!(ran.err.contains("not a full path"), "{value}: {ran:?}");
+        }
+    }
+}

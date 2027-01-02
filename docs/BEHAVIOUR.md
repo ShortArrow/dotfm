@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints fifteen, of 331 changes tried. Three change nothing a user can see, or are named by a row:
+On Windows it prints fifteen, of 334 changes tried. Three change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace Config::set_dotfiles_root with ()`: no command calls that function;
@@ -205,6 +205,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P77 | the destination folder is a symlink or junction from outside into the dotfiles folder, and at the destination is a link that `apply` keeps and that does not lead to the source, or a file or folder other than the source | `apply` | error names the destination; for a link it also says to delete the link if dotfm made it; for a file it does not; exit 1 | `given_a_link_apply_made_that_it_cannot_tell_when_apply_then_the_error_says_how_to_go_on` | as Then |
 | P78 | a file, a folder or another link is at the destination, and the new link cannot be created, as on Windows without Developer Mode | `apply --force` | the old file, folder or link is back at the destination; no `.bak` is left; the error says why the link could not be created; exit 1. If it cannot be put back, or another program has made a new file at the destination, nothing is overwritten and the error also names where the old one is. | `given_a_link_that_cannot_be_created_when_ensure_force_then_what_was_there_is_put_back`, `given_another_link_and_a_new_one_that_cannot_be_created_when_ensure_then_the_old_is_put_back` (another link), `given_a_file_where_no_link_can_be_made_when_apply_force_then_the_file_is_back_and_no_bak_is_left` (windows; the error and the exit code), `given_what_was_moved_aside_cannot_come_back_when_put_back_then_where_it_is_and_why_are_told` (when it cannot be put back), `given_a_new_file_took_the_place_when_put_back_then_both_files_stay_and_the_old_is_named` (another program has made a new file there) | as Then |
 | P79 | one of the two destinations of `bar` is not a full path after expansion: a relative path, or one that begins with a variable that is not set or is set to a relative path; on Windows also a path such as `C:apps/c`; `foo` is enabled too | `apply`, `apply --force`, `--dry-run apply` | error names the tool, `dotfm.toml` and the destination as written; no link of `bar` is made, and nothing is made in the folder dotfm is started in; the links of `foo` are made, except in a dry run; exit 1 | `given_a_destination_that_is_not_a_full_path_when_apply_then_that_tool_fails_and_nothing_is_made` | as Then |
+| P80 | one of the two destinations of `bar` begins with `~` that is not followed by `/`, such as `~.apps/c` or `~someone/c` | `apply`, `--dry-run apply` | error names the tool, `dotfm.toml` and the destination as written; no link of `bar` is made, and nothing is made beside the home folder; exit 1 | `given_a_destination_with_a_tilde_and_no_slash_when_apply_then_it_is_refused` | as Then |
+| P81 | one of the two destinations of `bar` begins with `~/`, on Windows also with `~\` | `apply` | the link is made under the home folder; exit 0 | `given_a_destination_that_begins_with_a_tilde_and_a_slash_when_apply_then_it_is_in_the_home_folder` | as Then |
 
 ## `remove`
 
@@ -323,6 +325,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | X11 | config whose `dotfiles_root` is a full path with a folder named `$HOME` in it | `apply` | the path is used as written, without expansion; the link opens the source; exit code 0 | `given_a_full_dotfiles_root_with_a_variable_name_in_it_when_apply_then_it_is_used_as_written` | as Then |
 | X12 | applied, and then a file sits where a parent folder of a destination was | `status`, `diff`, `doctor`, `remove foo` | what each command prints, its exit code, the config and the other links are the same as when nothing is at the place of that folder; the file stays | `given_a_file_where_a_folder_is_needed_when_the_links_are_checked_then_they_are_as_if_it_were_absent` | as Then |
 | X13 | applied; `RUST_LOG` is set or not | `--verbose status`, `status` | `--verbose` prints its lines whatever `RUST_LOG` holds; `RUST_LOG=dotfm=debug` alone prints the same lines | `given_rust_log_when_verbose_or_not_then_verbose_always_tells_and_rust_log_alone_can` | as Then |
+| X14 | config whose `dotfiles_root` begins with `~` that is not followed by `/`, such as `~.apps/c` or `~someone/c` | `apply`, `status`, `list` | as X10: error names the config file, the key and the value; exit 1 | `given_a_dotfiles_root_with_a_tilde_and_no_slash_when_any_command_then_it_is_refused` | as Then |
 
 ## Rows that differ from what the user expects
 
