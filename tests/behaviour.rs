@@ -4313,6 +4313,50 @@ fn given_the_destination_is_another_dotfiles_link_when_apply_then_error_and_it_i
 }
 
 #[test]
+fn given_a_link_of_the_user_in_the_dotfiles_when_remove_then_it_is_kept_and_the_tool_disabled() {
+    for written in [
+        Path::new("d").to_path_buf(),
+        Path::new("..").join("bar").join("c"),
+    ] {
+        let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
+        let other = world.root.path().join("other");
+        std::fs::write(other.join("d"), "another file").unwrap();
+        link_by_hand(&written, &other.join("c"));
+        let before = world.config_text();
+
+        let previewed = world.run(&["--dry-run", "remove", "bar"]);
+        assert_eq!(world.config_text(), before);
+        let removed = world.run(&["remove", "bar"]);
+
+        for ran in [&previewed, &removed] {
+            assert_eq!(ran.code, 2, "{ran:?}");
+            assert_eq!(marked(&ran.out, "skip"), 1, "{ran:?}");
+            assert!(
+                ran.out.contains("is in the dotfiles folder")
+                    && ran.out.contains("not treated as made by dotfm"),
+                "{ran:?}"
+            );
+        }
+        assert_eq!(std::fs::read_link(other.join("c")).unwrap(), written);
+        assert!(!world.config_text().contains("bar"), "{removed:?}");
+    }
+}
+
+#[test]
+fn given_a_link_made_by_apply_in_the_dotfiles_when_remove_then_it_is_deleted() {
+    let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
+    let applied = world.run(&["apply"]);
+    assert_eq!(applied.code, 0, "{applied:?}");
+    assert!(world.is_link("locked/c"), "{applied:?}");
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(!world.is_link("locked/c"), "{ran:?}");
+    assert!(world.root.path().join("bar/c").is_file(), "{ran:?}");
+}
+
+#[test]
 fn given_another_dotfiles_link_that_leads_to_the_source_when_apply_relink_then_it_is_kept() {
     let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
     let link = world.root.path().join("other").join("c");
