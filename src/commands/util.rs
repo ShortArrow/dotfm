@@ -17,8 +17,7 @@ pub fn effective_root(cfg: &Config, override_: Option<&Path>) -> Result<PathBuf>
         };
         return Ok(abs);
     }
-    cfg.dotfiles_root()?
-        .ok_or_else(|| Error::DotfilesRootUnknown.into())
+    cfg.dotfiles_root()
 }
 
 pub fn unknown_tool(reg: &Registry, name: &str) -> Error {

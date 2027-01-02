@@ -14,8 +14,15 @@ pub enum Error {
     #[error("dotfiles root {path} does not contain dotfm.toml")]
     RegistryMissing { path: PathBuf },
 
-    #[error("could not determine dotfiles root. pass --dotfiles <path> or run `dotfm init` first")]
-    DotfilesRootUnknown,
+    #[error(
+        "no dotfm.toml in {path}. run `dotfm init` in your dotfiles folder, the one that holds dotfm.toml, or pass --dotfiles <path>"
+    )]
+    NotADotfilesFolder { path: PathBuf },
+
+    #[error(
+        "the config {path} does not name your dotfiles folder. set `dotfiles_root` in it to the full path of that folder, or pass --dotfiles <path>"
+    )]
+    DotfilesRootMissing { path: PathBuf },
 
     #[error(
         "in the file {path}, `dotfiles_root` is \"{value}\", which is not a full path; write the full path, or one that begins with ~ or $HOME"

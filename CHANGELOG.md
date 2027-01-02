@@ -25,6 +25,13 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed errors that said to run `dotfm init` when that could not help.
+  `dotfm init` outside the dotfiles folder now says that the folder has no
+  `dotfm.toml`, and to run it in the dotfiles folder or pass
+  `--dotfiles <path>`. With a config that does not name the dotfiles folder,
+  commands now say to set `dotfiles_root` in that file. When a config already
+  exists and `--force` is not given, `dotfm init` says so first, wherever it
+  is run. Exit codes do not change.
 - Fixed `dotfm apply` saying that a tool is not enabled when its name is not
   in `dotfm.toml` at all, for example after a typing mistake. The error now
   says that the tool is unknown and lists the tools in `dotfm.toml`, as
