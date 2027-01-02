@@ -106,8 +106,8 @@ fn paths_equal(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// `Places` contains the dotfiles folder and the home folders. `ensure` uses them to tell the
-/// user's own dotfiles from what it may replace.
+/// `Places` contains the dotfiles folder and the home folders. `ensure` and `remove_if_ours`
+/// use them to tell the user's own dotfiles from what they may replace or delete.
 #[derive(Debug, Clone, Copy)]
 pub struct Places<'a> {
     pub dotfiles_root: &'a Path,
@@ -502,13 +502,10 @@ fn or_put_back(made: Result<()>, aside: &Path, dst: &Path) -> Result<()> {
     })
 }
 
-/// Remove `dst` only if it is a symlink whose target is inside `dotfiles_root`.
-pub fn remove_if_ours(
-    src: &Path,
-    dst: &Path,
-    dotfiles_root: &Path,
-    dry_run: bool,
-) -> Result<Change> {
+/// Remove `dst` only if it is a symlink whose target is inside `dotfiles_root`. A link that is
+/// the source itself, and a link in the dotfiles folder that is reached through a linked folder
+/// and is not treated as made by dotfm, are kept.
+pub fn remove_if_ours(src: &Path, dst: &Path, places: Places, dry_run: bool) -> Result<Change> {
     let entry = &as_it_stands_on_disk(dst);
     let meta = match fs::symlink_metadata(entry) {
         Err(e) if nothing_is_there(&e) => {
@@ -544,7 +541,10 @@ pub fn remove_if_ours(
         });
     };
     let canonical_target = as_the_system_spells_it(&target);
-    let inside = match (&canonical_target, as_the_system_spells_it(dotfiles_root)) {
+    let inside = match (
+        &canonical_target,
+        as_the_system_spells_it(places.dotfiles_root),
+    ) {
         (Some(target), Some(root)) => target.starts_with(root),
         _ => false,
     };
@@ -554,6 +554,15 @@ pub fn remove_if_ours(
                 "{} points outside dotfiles_root ({})",
                 dst.display(),
                 canonical_target.unwrap_or(target).display()
+            ),
+        });
+    }
+
+    if is_linked_into(places, entry) && !is_made_by_dotfm(entry) {
+        return Ok(Change::Skipped {
+            reason: format!(
+                "{} is in the dotfiles folder, reached through a linked folder, and is not treated as made by dotfm",
+                dst.display()
             ),
         });
     }
@@ -632,11 +641,14 @@ fn symlink_refused(e: std::io::Error, src: &Path, dst: &Path) -> anyhow::Error {
 }
 
 #[cfg(test)]
-impl Places<'static> {
+impl<'a> Places<'a> {
     fn none() -> Self {
-        let nowhere = Path::new("no-such-folder");
+        Places::only(Path::new("no-such-folder"))
+    }
+
+    fn only(dotfiles_root: &'a Path) -> Self {
         Places {
-            dotfiles_root: nowhere,
+            dotfiles_root,
             homes: &[],
         }
     }
@@ -675,8 +687,13 @@ mod backup_tests {
     fn given_a_destination_that_cannot_be_examined_when_removed_then_it_is_an_error_not_absent() {
         let dir = tempdir().unwrap();
 
-        let err =
-            remove_if_ours(Path::new("src"), Path::new(UNREADABLE), dir.path(), true).unwrap_err();
+        let err = remove_if_ours(
+            Path::new("src"),
+            Path::new(UNREADABLE),
+            Places::only(dir.path()),
+            true,
+        )
+        .unwrap_err();
 
         assert!(format!("{err:#}").contains("stat bad"), "{err:#}");
     }
@@ -943,7 +960,7 @@ mod windows_tests {
         let dst = dir.path().join("dst");
         std::os::windows::fs::symlink_dir(&src, &dst).unwrap();
 
-        let ch = remove_if_ours(&src, &dst, &dotfiles_root, false).unwrap();
+        let ch = remove_if_ours(&src, &dst, Places::only(&dotfiles_root), false).unwrap();
         assert_eq!(ch, Change::Removed);
         assert!(fs::symlink_metadata(&dst).is_err());
     }
@@ -1044,7 +1061,7 @@ mod tests {
         let dotfiles_root = dir.path().join("dotfiles");
         std::fs::create_dir(&dotfiles_root).unwrap();
 
-        let ch = remove_if_ours(&foreign, &dst, &dotfiles_root, false).unwrap();
+        let ch = remove_if_ours(&foreign, &dst, Places::only(&dotfiles_root), false).unwrap();
         assert!(matches!(ch, Change::Skipped { .. }));
         assert!(dst.exists());
     }
@@ -1059,7 +1076,7 @@ mod tests {
         let dst = dir.path().join("dst");
         std::os::unix::fs::symlink(&src, &dst).unwrap();
 
-        let ch = remove_if_ours(&src, &dst, &dotfiles_root, false).unwrap();
+        let ch = remove_if_ours(&src, &dst, Places::only(&dotfiles_root), false).unwrap();
         assert_eq!(ch, Change::Removed);
         assert!(!dst.exists());
     }

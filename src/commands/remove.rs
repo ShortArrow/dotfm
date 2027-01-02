@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 
 use crate::config::Config;
-use crate::link::{self, Change};
+use crate::link::{self, Change, Places};
 use crate::os::{self, Os};
 use crate::registry::{self, Registry};
 use crate::style::Icons;
@@ -58,6 +58,11 @@ fn remove_each(
     icons: Icons,
 ) -> Result<bool> {
     let current_os = Os::current();
+    let homes = os::home_folders();
+    let places = Places {
+        dotfiles_root: root,
+        homes: &homes,
+    };
     let enabled = cfg.enabled();
     let mut any_skipped = false;
 
@@ -84,7 +89,7 @@ fn remove_each(
             };
             for item in items {
                 link::log_what_is_there(&item.src, &item.dst);
-                match link::remove_if_ours(&item.src, &item.dst, root, dry_run)? {
+                match link::remove_if_ours(&item.src, &item.dst, places, dry_run)? {
                     Change::Removed => println!("  {}  {}", icons.removed, item.dst.display()),
                     Change::Skipped { reason } => {
                         any_skipped = true;

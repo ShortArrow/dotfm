@@ -4313,6 +4313,96 @@ fn given_the_destination_is_another_dotfiles_link_when_apply_then_error_and_it_i
 }
 
 #[test]
+fn given_a_link_of_the_user_in_the_dotfiles_when_remove_then_it_is_kept_and_the_tool_disabled() {
+    for written in [
+        Path::new("d").to_path_buf(),
+        Path::new("..").join("bar").join("c"),
+    ] {
+        let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
+        let link = link_of_the_user_beside_another_file(&world, &written);
+
+        let previewed = world.run(&["--dry-run", "remove", "bar"]);
+        assert!(world.config_text().contains("bar"), "{previewed:?}");
+        let removed = world.run(&["remove", "bar"]);
+
+        assert_said_to_be_kept_in_the_dotfiles_folder(&previewed);
+        assert_said_to_be_kept_in_the_dotfiles_folder(&removed);
+        assert_eq!(std::fs::read_link(link).unwrap(), written);
+        assert!(!world.config_text().contains("bar"), "{removed:?}");
+    }
+}
+
+#[test]
+fn given_an_absolute_link_through_the_linked_folder_when_remove_then_it_is_kept() {
+    let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
+    let written = world.at("locked").join("d");
+    let link = link_of_the_user_beside_another_file(&world, &written);
+
+    let previewed = world.run(&["--dry-run", "remove", "bar"]);
+    assert!(world.config_text().contains("bar"), "{previewed:?}");
+    let removed = world.run(&["remove", "bar"]);
+
+    assert_said_to_be_kept_in_the_dotfiles_folder(&previewed);
+    assert_said_to_be_kept_in_the_dotfiles_folder(&removed);
+    assert_eq!(std::fs::read_link(link).unwrap(), written);
+    assert!(!world.config_text().contains("bar"), "{removed:?}");
+}
+
+fn link_of_the_user_beside_another_file(world: &World, written: &Path) -> PathBuf {
+    let other = world.root.path().join("other");
+    std::fs::write(other.join("d"), "another file").unwrap();
+    link_by_hand(written, &other.join("c"));
+    other.join("c")
+}
+
+fn assert_said_to_be_kept_in_the_dotfiles_folder(ran: &Ran) {
+    assert_eq!(ran.code, 2, "{ran:?}");
+    assert_eq!(marked(&ran.out, "skip"), 1, "{ran:?}");
+    assert!(
+        ran.out.contains("/locked/c is in the dotfiles folder")
+            && ran.out.contains("not treated as made by dotfm"),
+        "{ran:?}"
+    );
+}
+
+#[test]
+fn given_the_home_folder_is_a_link_to_the_dotfiles_folder_when_remove_then_the_link_is_deleted() {
+    let world = World::enabled(&["bar"]);
+    let inside = world.root.path().join("locked");
+    std::fs::create_dir(&inside).unwrap();
+    link_by_hand(&Path::new("..").join("bar").join("c"), &inside.join("c"));
+    let me = world.at("me");
+    link_folder_by_hand(world.root.path(), &me);
+    let me = me.display().to_string();
+
+    let ran = world.run_env(
+        &["remove", "bar"],
+        &[("HOME", Some(&me)), ("USERPROFILE", Some(&me))],
+    );
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(
+        std::fs::symlink_metadata(inside.join("c")).is_err(),
+        "{ran:?}"
+    );
+    assert!(world.root.path().join("bar/c").is_file(), "{ran:?}");
+}
+
+#[test]
+fn given_a_link_made_by_apply_in_the_dotfiles_when_remove_then_it_is_deleted() {
+    let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
+    let applied = world.run(&["apply"]);
+    assert_eq!(applied.code, 0, "{applied:?}");
+    assert!(world.is_link("locked/c"), "{applied:?}");
+
+    let ran = world.run(&["remove", "bar"]);
+
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(!world.is_link("locked/c"), "{ran:?}");
+    assert!(world.root.path().join("bar/c").is_file(), "{ran:?}");
+}
+
+#[test]
 fn given_another_dotfiles_link_that_leads_to_the_source_when_apply_relink_then_it_is_kept() {
     let world = world_whose_destination_folder_leads_to_another_dotfiles_folder();
     let link = world.root.path().join("other").join("c");

@@ -25,6 +25,15 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `dotfm remove` deleting a link of your own inside the dotfiles
+  folder when the folder of the destination is a link into it, for example
+  when `~/.config` is a link to a folder of your dotfiles. `remove` now
+  keeps a link that `dotfm apply` already refused to replace there, says so,
+  and exits with 2. This also holds for a relative link that leads to the
+  source. Links made by dotfm are deleted as before. So is a link of your
+  own that leads into the dotfiles folder by an absolute path, when it is
+  broken or its path goes through a folder that holds `dotfm.toml`, because
+  dotfm takes it for its own.
 - Fixed `dotfm apply --force` leaving nothing at the destination when the
   new link could not be created, for example on Windows without Developer
   Mode. The old file or folder had already been moved to `.bak`, and the
