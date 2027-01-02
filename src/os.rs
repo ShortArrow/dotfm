@@ -30,7 +30,7 @@ impl Os {
 /// Expand `$VAR`, `${VAR}`, and a leading `~` that stands alone or is followed by a path separator.
 ///
 /// In addition to the environment, falls back to sensible defaults:
-/// - `$XDG_CONFIG_HOME` -> `$HOME/.config` (or `$USERPROFILE/.config` on Windows) if unset
+/// - `$XDG_CONFIG_HOME` -> `$HOME/.config` (or `$USERPROFILE/.config` on Windows) if unset or empty
 /// - `~` -> `$HOME` (or `$USERPROFILE` on Windows)
 pub fn expand(path: &str) -> Result<PathBuf> {
     let mut out = variables::expand(path, &value_or_fallback)?;
@@ -62,8 +62,9 @@ fn begins_with_the_home_folder(path: &str) -> bool {
 
 pub fn home_folders() -> Vec<PathBuf> {
     ["HOME", "USERPROFILE"]
-        .into_iter()
-        .filter_map(variable)
+        .iter()
+        .filter_map(std::env::var_os)
+        .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .collect()
 }

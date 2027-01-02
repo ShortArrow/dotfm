@@ -18,7 +18,7 @@ pub struct Config {
 impl Config {
     /// Default location: `$XDG_CONFIG_HOME/dotfm/config.toml`,
     /// falling back to `$HOME/.config/dotfm/config.toml`
-    /// (or `$USERPROFILE/.config/dotfm/config.toml` on Windows when `HOME` is unset).
+    /// (or `$USERPROFILE/.config/dotfm/config.toml` on Windows when `HOME` is unset or empty).
     ///
     /// Can be overridden for testing with the `DOTFM_CONFIG` environment variable.
     pub fn default_path() -> Result<PathBuf> {

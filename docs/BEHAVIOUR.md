@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints fifteen, of 373 changes tried. Three change nothing a user can see, or are named by a row:
+On Windows it prints fifteen, of 374 changes tried. Three change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace Config::set_dotfiles_root with ()`: no command calls that function;
@@ -215,8 +215,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P87 | one of the two destinations of `bar` has a `${` without a name or without its `}`, such as `$HOME/${NAME/c`, `$HOME/${NAME:-${OTHER}/c` or `$HOME/${}/c` | `apply` | error names the tool, `dotfm.toml`, the destination as written and the `${` that is not complete; no link of `bar` is made; exit 1 | `given_a_brace_that_is_not_complete_when_apply_then_that_tool_fails_and_the_rest_is_shown` | as Then |
 | P88 | one of the two destinations of `bar` has a default, which may be empty, for a variable that is set to an empty value | `--dry-run apply` | the default is used as if the variable were not set; exit 0 | `given_an_empty_variable_with_a_default_when_apply_then_the_default_is_used` | as Then |
 | P89 | one of the two destinations of `bar` has a variable that is set to an empty value and has no fallback and no default | `--dry-run apply` | error names the tool, `dotfm.toml`, the destination as written and the variable; no link of `bar` is made; exit 1 | `given_an_empty_variable_without_a_default_when_apply_then_that_tool_fails_and_names_it` | as Then |
-| P90 | `HOME`, `USERPROFILE` or `XDG_CONFIG_HOME` is set to an empty value, and one of the two destinations of `bar` begins with it, or with `~/` while `HOME` is empty | `--dry-run apply` | the fallback is used as if the variable were not set; exit 0 | `given_an_empty_variable_that_has_a_fallback_when_apply_then_the_fallback_is_used` | as Then |
-| P91 | `HOME` and `USERPROFILE` are both set to an empty value, and one of the two destinations of `bar` begins with `~/` or `$HOME/` | `--dry-run apply` | the destination is refused, and nothing is made at the top of the disk; exit 1 | `given_no_home_folder_but_empty_names_for_it_when_apply_then_that_tool_fails` | as Then |
+| P90 | `HOME`, `USERPROFILE` or `XDG_CONFIG_HOME` is set to an empty value, a name for the home folder still has a value, and one of the two destinations of `bar` begins with the empty variable, or with `~/` while `HOME` is empty | `--dry-run apply` | the fallback is used as if the variable were not set; exit 0 | `given_an_empty_variable_that_has_a_fallback_when_apply_then_the_fallback_is_used` | as Then |
+| P91 | `HOME` is set to an empty value, `USERPROFILE` is empty or not set, and one of the two destinations of `bar` begins with `~/` or `$HOME/` | `--dry-run apply` | the destination is refused, and nothing is made at the top of the disk; exit 1 | `given_no_home_folder_but_empty_names_for_it_when_apply_then_that_tool_fails` | as Then |
 
 ## `remove`
 
@@ -340,6 +340,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | X14 | config whose `dotfiles_root` begins with `~` that is not followed by `/`, such as `~.apps/c` or `~someone/c` | `apply`, `status`, `list` | as X10: error names the config file, the key and the value; exit 1 | `given_a_dotfiles_root_with_a_tilde_and_no_slash_when_any_command_then_it_is_refused` | as Then |
 | X15 | config whose `dotfiles_root` has a variable that is not set after its first folder | `apply`, `status`, `list` | as X10, and the error names the variable | `given_an_unset_variable_inside_dotfiles_root_when_any_command_then_error_names_it` | as Then |
 | X16 | `DOTFM_CONFIG` and `XDG_CONFIG_HOME` are both set to an empty value, and the config is in `.config/dotfm` in the home folder | `list`, `--dry-run apply` | that config is read; exit 0 | `given_empty_names_for_the_config_when_any_command_then_the_one_in_the_home_folder_is_read` | as Then |
+| X17 | `HOME` is set to an empty value, `USERPROFILE` is empty or not set, and `DOTFM_CONFIG` and `XDG_CONFIG_HOME` are not set | `init` | error names `XDG_CONFIG_HOME`; nothing is made in the current folder; exit 1 | `given_no_place_for_the_config_when_init_then_it_fails_and_makes_nothing_in_the_current_folder` | as Then |
 
 ## Rows that differ from what the user expects
 
