@@ -40,7 +40,7 @@ regular semver rules apply.
   set, dotfm kept its config in `.config/dotfm` in the current folder. Now
   it uses `.config/dotfm` in the home folder that `USERPROFILE` names, and
   when `USERPROFILE` has no value, `dotfm init`, `dotfm status` and `dotfm
-  apply` stop with an error. Move that config too.
+  apply` stop with an error. Give `HOME` a value, and move that config too.
 - Fixed a variable inside a default not being expanded.
   `${XDG_DATA_HOME:-$HOME/.local/share}/app` was refused as not a full path
   when `XDG_DATA_HOME` was not set. With `$HOME/${NAME:-${OTHER}}/app`,
