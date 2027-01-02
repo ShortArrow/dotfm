@@ -5074,3 +5074,104 @@ fn given_a_dotfiles_root_with_a_tilde_and_no_slash_when_any_command_then_it_is_r
         }
     }
 }
+
+/// Destinations with a variable that is not set after their first folder, and
+/// the folder each one named while such a variable stayed as written.
+const DESTINATIONS_WITH_AN_UNSET_VARIABLE_INSIDE: [(&str, &str); 2] = [
+    ("$HOME/$DOTFM_NOT_SET/c", "$DOTFM_NOT_SET"),
+    ("$HOME/${DOTFM_NOT_SET}-x/c", "${DOTFM_NOT_SET}-x"),
+];
+
+fn assert_the_unset_variable_is_named(world: &World, destination: &str, told: &str) {
+    assert_the_destination_is_refused(world, destination, told);
+    assert!(
+        told.contains("the variable DOTFM_NOT_SET is not set"),
+        "{destination}: {told}"
+    );
+}
+
+#[test]
+fn given_an_unset_variable_inside_a_destination_when_apply_then_that_tool_fails_and_names_it() {
+    for (destination, folder) in DESTINATIONS_WITH_AN_UNSET_VARIABLE_INSIDE {
+        for args in [&["--dry-run", "apply"][..], &["apply"]] {
+            let world = world_whose_second_link_of_bar_goes_to(destination);
+
+            let ran = world.run(args);
+
+            assert_eq!(ran.code, 1, "{destination}: {args:?}: {ran:?}");
+            assert_the_unset_variable_is_named(&world, destination, &ran.err);
+            assert!(!world.at(folder).exists(), "{destination}: {ran:?}");
+            assert!(!world.is_link("first"), "{destination}: {args:?}: {ran:?}");
+            assert_eq!(world.is_link("a"), args == ["apply"], "{ran:?}");
+        }
+    }
+}
+
+#[test]
+fn given_an_unset_variable_inside_a_destination_when_checked_then_it_is_named() {
+    for (destination, _) in DESTINATIONS_WITH_AN_UNSET_VARIABLE_INSIDE {
+        let world = world_whose_second_destination_of_bar_was_changed_to(destination);
+        for args in [&["status"][..], &["diff"], &["doctor"]] {
+            let ran = world.run(args);
+
+            assert_eq!(ran.code, 1, "{destination}: {args:?}: {ran:?}");
+            assert_the_unset_variable_is_named(&world, destination, &ran.out);
+        }
+    }
+}
+
+#[test]
+fn given_an_unset_variable_inside_a_destination_when_remove_then_the_link_made_earlier_stays() {
+    for (destination, folder) in DESTINATIONS_WITH_AN_UNSET_VARIABLE_INSIDE {
+        let world = world_whose_second_destination_of_bar_was_changed_to(destination);
+        let made_earlier = world.at(folder).join("c");
+        std::fs::create_dir(world.at(folder)).unwrap();
+        link_by_hand(&world.root.path().join("elsewhere/e"), &made_earlier);
+
+        let ran = world.run(&["remove", "bar"]);
+
+        assert_eq!(ran.code, 2, "{destination}: {ran:?}");
+        assert_the_unset_variable_is_named(&world, destination, &ran.out);
+        assert!(
+            ran.out.contains("a link made there earlier is not deleted"),
+            "{ran:?}"
+        );
+        assert!(made_earlier.is_symlink(), "{destination}: {ran:?}");
+        assert!(!world.is_link("first"), "{destination}: {ran:?}");
+        assert!(!world.config_text().contains("bar"), "{ran:?}");
+    }
+}
+
+#[test]
+fn given_a_default_or_a_doubled_dollar_sign_in_a_destination_when_apply_then_the_link_is_made() {
+    for (destination, made) in [
+        ("$HOME/${DOTFM_NOT_SET:-apps}/c", "apps/c"),
+        ("$HOME/$$DOTFM_NOT_SET/c", "$DOTFM_NOT_SET/c"),
+    ] {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run(&["apply"]);
+
+        assert_eq!(ran.code, 0, "{destination}: {ran:?}");
+        assert!(world.is_link(made), "{destination}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_an_unset_variable_inside_dotfiles_root_when_any_command_then_error_names_it() {
+    let value = "$HOME/$DOTFM_NOT_SET/dots";
+    let world = world_with_dotfiles_root_written_as(value);
+    for args in [&["apply"][..], &["status"], &["list"]] {
+        let ran = world.run(args);
+
+        assert_eq!(ran.code, 1, "{args:?}: {ran:?}");
+        for named in [
+            "dotfiles_root",
+            value,
+            "the variable DOTFM_NOT_SET is not set",
+            &world.config().display().to_string(),
+        ] {
+            assert!(ran.err.contains(named), "{args:?}: {named}: {ran:?}");
+        }
+    }
+}

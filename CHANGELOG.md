@@ -25,6 +25,14 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed a variable that is not set staying in a path as written. With the
+  destination `/home/$USER/.config/app` and no `USER`, `dotfm apply` used a
+  folder named `$USER` and reported success where it could make the link. A
+  destination with such a variable is now an error that names the variable.
+  In a `dotfiles_root` that begins with `~/` or a variable, a variable that
+  is not set is an error too. `${USER:-me}` gives a default, and `$$` stands
+  for a `$` in a name. A variable inside a default is still not expanded.
+  Delete by hand a link made there earlier.
 - Fixed `~` being replaced by the home path without a `/` after it. With the
   home folder `/home/me`, the destination `~.config/app` became
   `/home/me.config/app` and `~name/app` became `/home/mename/app`, both

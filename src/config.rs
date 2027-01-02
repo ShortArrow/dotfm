@@ -94,7 +94,12 @@ impl Config {
         if written.has_root() {
             return Ok(written);
         }
-        let expanded = os::expand(value)?;
+        let expanded = os::expand(value).with_context(|| {
+            format!(
+                "in the file {}, `dotfiles_root` is \"{value}\", which cannot be used",
+                self.path.display()
+            )
+        })?;
         if !expanded.has_root() {
             return Err(Error::DotfilesRootRelative {
                 path: self.path.clone(),

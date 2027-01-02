@@ -34,6 +34,11 @@ pub enum Error {
     )]
     DestinationRelative { registry: PathBuf, value: String },
 
+    #[error(
+        "the variable {name} is not set; set it, or change the path; if the path has a folder with a $ in its name, write $$ for that sign"
+    )]
+    VariableNotSet { name: String },
+
     #[error("unknown tool `{name}`. available: {available}")]
     UnknownTool { name: String, available: String },
 

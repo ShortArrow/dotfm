@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints fifteen, of 334 changes tried. Three change nothing a user can see, or are named by a row:
+On Windows it prints fifteen, of 336 changes tried. Three change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace Config::set_dotfiles_root with ()`: no command calls that function;
@@ -207,6 +207,8 @@ Not applicable to this program: network (it uses none) and a second device (each
 | P79 | one of the two destinations of `bar` is not a full path after expansion: a relative path, or one that begins with a variable that is not set or is set to a relative path; on Windows also a path such as `C:apps/c`; `foo` is enabled too | `apply`, `apply --force`, `--dry-run apply` | error names the tool, `dotfm.toml` and the destination as written; no link of `bar` is made, and nothing is made in the folder dotfm is started in; the links of `foo` are made, except in a dry run; exit 1 | `given_a_destination_that_is_not_a_full_path_when_apply_then_that_tool_fails_and_nothing_is_made` | as Then |
 | P80 | one of the two destinations of `bar` begins with `~` that is not followed by `/`, such as `~.apps/c` or `~someone/c` | `apply`, `--dry-run apply` | error names the tool, `dotfm.toml` and the destination as written; no link of `bar` is made, and nothing is made beside the home folder; exit 1 | `given_a_destination_with_a_tilde_and_no_slash_when_apply_then_it_is_refused` | as Then |
 | P81 | one of the two destinations of `bar` begins with `~/`, on Windows also with `~\` | `apply` | the link is made under the home folder; exit 0 | `given_a_destination_that_begins_with_a_tilde_and_a_slash_when_apply_then_it_is_in_the_home_folder` | as Then |
+| P82 | one of the two destinations of `bar` has a variable that is not set after its first folder, such as `$HOME/$NAME/c` or `$HOME/${NAME}-x/c` | `apply`, `--dry-run apply` | error names the tool, `dotfm.toml`, the destination as written and the variable; no link of `bar` is made, and no folder with the name of the variable; the links of `foo` are made, except in a dry run; exit 1 | `given_an_unset_variable_inside_a_destination_when_apply_then_that_tool_fails_and_names_it` | as Then |
+| P83 | one of the two destinations of `bar` has a default for a variable that is not set, `${NAME:-apps}`, or `$$` for a `$` in a name | `apply` | the link is made at the path that results; exit 0 | `given_a_default_or_a_doubled_dollar_sign_in_a_destination_when_apply_then_the_link_is_made` | as Then |
 
 ## `remove`
 
@@ -245,6 +247,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | R31 | the home folder (`$HOME` and `$USERPROFILE`) is a link to the dotfiles folder, and a relative link to the source is at the destination | `remove bar` | the link is deleted; the source stays; exit 0 | `given_the_home_folder_is_a_link_to_the_dotfiles_folder_when_remove_then_the_link_is_deleted` | as Then |
 | R32 | Same Given as R29, but the link is absolute and works, and no folder on the path written in it holds `dotfm.toml`, for example because the path goes through the linked folder | `--dry-run remove bar`, `remove bar` | Same as R29 | `given_an_absolute_link_through_the_linked_folder_when_remove_then_it_is_kept` | as Then |
 | R33 | applied, and then one of the two destinations of `bar` is changed to one that is not a full path after expansion, as in P79 | `remove bar`, `--dry-run remove bar` | the destination is named as written, with `dotfm.toml`, and it is said that a link made there earlier is not deleted; the other link of `bar` is deleted; `bar` is disabled; exit 2; the dry run reports the same and changes nothing | `given_a_destination_that_is_not_a_full_path_when_remove_then_it_is_named_and_the_tool_disabled` | as Then |
+| R34 | same Given as P82, and a link made earlier is in the folder with the name of the variable | `remove bar` | the destination is named as written, with `dotfm.toml` and the variable, and it is said that a link made there earlier is not deleted; that link stays; the other link of `bar` is deleted; `bar` is disabled; exit 2 | `given_an_unset_variable_inside_a_destination_when_remove_then_the_link_made_earlier_stays` | as Then |
 
 ## `status`, `list`, `diff`, `doctor`
 
@@ -270,6 +273,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | S18 | Windows only: a hand-made relative link whose target uses `/`, which Windows does not follow | `status` | the link is wrong; exit 1 | `given_a_relative_link_written_with_forward_slashes_when_status_or_apply_then_wrong_and_repaired` (windows) | as Then |
 | S19 | destination is the source file itself because its folder is a link into the dotfiles folder | `status`, `diff`, `doctor` | `status` and `diff` report it as ok and in sync; `doctor` reports it as not faulty; `status` and `diff` exit 0 | `given_the_destination_is_the_source_file_itself_when_status_diff_or_doctor_then_it_is_ok` | as Then |
 | S20 | same Given as P79 | `status`, `diff`, `doctor` | the destination is named as written, with `dotfm.toml`, also when every other link is right; the other links of `bar` and `foo` are still checked and shown when something is wrong; exit 1 | `given_a_destination_that_is_not_a_full_path_when_checked_then_it_is_named_and_the_rest_is_shown` | as Then |
+| S21 | same Given as P82 | `status`, `diff`, `doctor` | the destination is named as written, with `dotfm.toml` and the variable; exit 1 | `given_an_unset_variable_inside_a_destination_when_checked_then_it_is_named` | as Then |
 | L1 | any config | `list` | every tool with an enabled mark, its description, and an OS note | `given_a_config_when_list_then_each_tool_has_its_mark_description_and_os_note` | as Then |
 | L2 | no config, cwd holds `dotfm.toml` | `list` | the tools, none marked | `given_no_config_in_the_dotfiles_folder_when_list_then_the_tools_are_shown_unmarked` | as Then |
 | L3 | no config, elsewhere | `list` | error says how to point at a root | `given_no_config_outside_a_dotfiles_folder_when_list_then_the_error_names_the_dotfiles_flag` | as Then |
@@ -326,6 +330,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | X12 | applied, and then a file sits where a parent folder of a destination was | `status`, `diff`, `doctor`, `remove foo` | what each command prints, its exit code, the config and the other links are the same as when nothing is at the place of that folder; the file stays | `given_a_file_where_a_folder_is_needed_when_the_links_are_checked_then_they_are_as_if_it_were_absent` | as Then |
 | X13 | applied; `RUST_LOG` is set or not | `--verbose status`, `status` | `--verbose` prints its lines whatever `RUST_LOG` holds; `RUST_LOG=dotfm=debug` alone prints the same lines | `given_rust_log_when_verbose_or_not_then_verbose_always_tells_and_rust_log_alone_can` | as Then |
 | X14 | config whose `dotfiles_root` begins with `~` that is not followed by `/`, such as `~.apps/c` or `~someone/c` | `apply`, `status`, `list` | as X10: error names the config file, the key and the value; exit 1 | `given_a_dotfiles_root_with_a_tilde_and_no_slash_when_any_command_then_it_is_refused` | as Then |
+| X15 | config whose `dotfiles_root` has a variable that is not set after its first folder | `apply`, `status`, `list` | as X10, and the error names the variable | `given_an_unset_variable_inside_dotfiles_root_when_any_command_then_error_names_it` | as Then |
 
 ## Rows that differ from what the user expects
 
