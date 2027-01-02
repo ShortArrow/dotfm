@@ -25,6 +25,10 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `dotfm apply --force` leaving nothing at the destination when the
+  new link could not be created, for example on Windows without Developer
+  Mode. The old file or folder had already been moved to `.bak`, and the
+  error did not say so. It is now put back, and no `.bak` is left.
 - Fixed `--verbose` printing nothing more than a run without it. It now
   prints one line on stderr for every link that `apply`, `add --apply`,
   `remove`, `status`, `diff` or `doctor` looks at: the destination, the

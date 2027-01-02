@@ -182,8 +182,7 @@ pub fn ensure(
                 })? {
                     return Err(would_take_away(src, dst));
                 }
-                create_parent(entry)?;
-                create_symlink(src, entry)?;
+                or_put_back(create_symlink(src, entry), &backup, entry)?;
             }
             Ok(Change::BackedUpAndReplaced)
         }
@@ -453,7 +452,7 @@ fn move_aside(src: &Path, dst: &Path, aside: &Path) -> std::io::Result<bool> {
     if opens() == before {
         return Ok(true);
     }
-    fs::rename(aside, dst)?;
+    put_back(aside, dst)?;
     Ok(false)
 }
 
@@ -481,12 +480,26 @@ fn replace_link(src: &Path, dst: &Path) -> Result<bool> {
                 let _ = remove_symlink(dst);
             })
     });
-    if let Err(refused) = replaced {
-        fs::rename(&aside, dst)
-            .with_context(|| format!("moving {} back to {}", aside.display(), dst.display()))?;
-        return Err(refused);
-    }
+    or_put_back(replaced, &aside, dst)?;
     Ok(true)
+}
+
+fn put_back(aside: &Path, dst: &Path) -> std::io::Result<()> {
+    if fs::symlink_metadata(dst).is_ok() {
+        return Err(std::io::ErrorKind::AlreadyExists.into());
+    }
+    fs::rename(aside, dst)
+}
+
+fn or_put_back(made: Result<()>, aside: &Path, dst: &Path) -> Result<()> {
+    made.map_err(|refused| match put_back(aside, dst) {
+        Ok(()) => refused,
+        Err(e) => refused.context(format!(
+            "moving {} back to {}: {e}",
+            aside.display(),
+            dst.display()
+        )),
+    })
 }
 
 /// Remove `dst` only if it is a symlink whose target is inside `dotfiles_root`.
@@ -779,6 +792,61 @@ mod backup_tests {
             std::fs::read_to_string(folder.join("inside")).unwrap(),
             "mine"
         );
+    }
+
+    #[test]
+    fn given_another_link_and_a_new_one_that_cannot_be_created_when_ensure_then_the_old_is_put_back()
+     {
+        let dir = tempdir().unwrap();
+        let other = dir.path().join("other");
+        std::fs::write(&other, "other").unwrap();
+        let dst = dir.path().join("dst");
+        create_symlink(&other, &dst).unwrap();
+
+        for force in [false, true] {
+            let no_system_takes_this_name = dir.path().join("src\0");
+            ensure(
+                &no_system_takes_this_name,
+                &dst,
+                Places::none(),
+                force,
+                false,
+                false,
+            )
+            .unwrap_err();
+
+            assert_eq!(std::fs::read_link(&dst).unwrap(), other);
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+        }
+    }
+
+    #[test]
+    fn given_a_new_file_took_the_place_when_put_back_then_both_files_stay_and_the_old_is_named() {
+        let dir = tempdir().unwrap();
+        let (aside, dst) = (dir.path().join("dst.bak"), dir.path().join("dst"));
+        std::fs::write(&aside, "old").unwrap();
+        std::fs::write(&dst, "new").unwrap();
+
+        let told = or_put_back(Err(anyhow::anyhow!("no link")), &aside, &dst).unwrap_err();
+
+        let told = format!("{told:#}");
+        assert!(told.contains(&aside.display().to_string()), "{told}");
+        assert!(told.ends_with("no link"), "{told}");
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(&dst).unwrap(), "new");
+    }
+
+    #[test]
+    fn given_what_was_moved_aside_cannot_come_back_when_put_back_then_where_it_is_and_why_are_told()
+    {
+        let dir = tempdir().unwrap();
+        let (aside, dst) = (dir.path().join("no-folder/aside"), dir.path().join("dst"));
+
+        let told = or_put_back(Err(anyhow::anyhow!("no link")), &aside, &dst).unwrap_err();
+
+        let told = format!("{told:#}");
+        assert!(told.contains(&aside.display().to_string()), "{told}");
+        assert!(told.ends_with("no link"), "{told}");
     }
 }
 

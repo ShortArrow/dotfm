@@ -254,6 +254,10 @@ Existing managers do not solve all of the above simultaneously:
   place), the tool stops with an error naming each such link before any of
   its links is created, replaced or backed up. `--dry-run` reports the same
   errors. The other tools of the run are still applied.
+- When `apply` has moved what was at a destination out of the way and then
+  cannot create the new link, it puts the old file, folder or link back at the
+  destination and reports why the link could not be created. With `--force`, no
+  `.bak` is left. If it cannot be put back either, the error names where it is.
 - When a file sits where a parent folder of a destination is needed, nothing is
   at that destination: `status`, `diff` and `doctor` show the link as missing,
   `remove` skips it, and each goes on with the rest. `apply` names the file in
