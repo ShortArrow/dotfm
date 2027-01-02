@@ -1,6 +1,6 @@
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result};
 
@@ -99,7 +99,7 @@ fn is_the_same_file(a: &Path, b: &Path) -> bool {
     matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
 }
 
-fn paths_equal(a: &Path, b: &Path) -> bool {
+pub fn paths_equal(a: &Path, b: &Path) -> bool {
     match (fs::canonicalize(a), fs::canonicalize(b)) {
         (Ok(ca), Ok(cb)) => ca == cb,
         _ => a == b,
@@ -344,6 +344,43 @@ fn as_it_stands_on_disk(path: &Path) -> PathBuf {
         (Some(folder), Some(name)) => entry_in(folder, &name),
         _ => fs::canonicalize(&path).unwrap_or(path),
     }
+}
+
+/// A path to compare destinations by: two destinations that are one place on
+/// disk, as the folders stand now, have the same one. On Windows and macOS,
+/// letter case does not count. The path itself need not exist.
+pub fn place_on_disk(dst: &Path) -> PathBuf {
+    let entry = as_it_stands_on_disk(dst);
+    let place = match (entry.parent(), entry.file_name()) {
+        (Some(folder), Some(name)) => folder_to_be(folder).join(name),
+        _ => entry,
+    };
+    if cfg!(any(windows, target_os = "macos")) {
+        PathBuf::from(place.to_string_lossy().to_lowercase())
+    } else {
+        place
+    }
+}
+
+/// The folder with every symlink on the way resolved, even when a part of it
+/// does not exist yet; a link that leads nowhere is kept as written. A `..`
+/// after a part that does not exist leads back to the folder before it, as it
+/// will when that part is made.
+fn folder_to_be(folder: &Path) -> PathBuf {
+    if let Some(resolved) = as_the_system_spells_it(folder) {
+        return resolved;
+    }
+    folder
+        .components()
+        .fold(PathBuf::new(), |so_far, part| match part {
+            Component::ParentDir if fs::symlink_metadata(&so_far).is_err() => {
+                so_far.parent().map_or(so_far.clone(), Path::to_path_buf)
+            }
+            _ => {
+                let next = so_far.join(part);
+                fs::canonicalize(&next).unwrap_or(next)
+            }
+        })
 }
 
 fn entry_in(folder: &Path, name: &OsStr) -> PathBuf {

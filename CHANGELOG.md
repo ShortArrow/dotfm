@@ -25,6 +25,11 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `dotfm apply` exiting with 0 when two links of enabled tools had one
+  destination and different sources; each run made the first link and
+  replaced it with the second, so only the second source stayed linked. Now
+  each tool with such a link fails, none of its links is changed, and the
+  error names both sources and the tool of the other link.
 - A key in `dotfm.toml` that dotfm does not know now gives a warning on
   stderr that names the key and the file. Before, a tool with
   `[[tools.app.link]]` instead of `links`, or `includes` instead of

@@ -80,4 +80,14 @@ pub enum Error {
         "destination {path} is in the dotfiles folder because it is reached through a linked folder; dotfm does not replace it; change the destination in dotfm.toml, or, if dotfm made the link, delete the link and run `dotfm apply` again"
     )]
     LinkInDotfiles { path: PathBuf },
+
+    #[error(
+        "two links go to {path}: one to {src}, and one of the tool `{tool}` to {other}; keep one of them in dotfm.toml, or change a destination"
+    )]
+    TwoSources {
+        path: PathBuf,
+        src: PathBuf,
+        tool: String,
+        other: PathBuf,
+    },
 }
