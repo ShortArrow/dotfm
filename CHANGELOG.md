@@ -32,12 +32,15 @@ regular semver rules apply.
   there. An empty variable now counts as not set: its fallback or default is
   used, and without one the path is an error that names the variable. An
   empty `DOTFM_CONFIG` counts as not set too. Where an empty value is meant,
-  write `${NAME:-}`. When a destination changes this way, the link at the
-  old place stays; delete it by hand. Move a config from `/dotfm` to
-  `.config/dotfm` in the home folder. When none of `DOTFM_CONFIG`,
-  `XDG_CONFIG_HOME`, `HOME` and `USERPROFILE` has a value, dotfm now stops
-  with an error. Before, with `HOME` empty, it kept its config in
-  `.config/dotfm` in the current folder.
+  write `${NAME:-}`. This does not work for `HOME`, `USERPROFILE` and
+  `XDG_CONFIG_HOME`, because their fallback comes before the default. When a
+  destination changes this way, the link at the old place stays; delete it
+  by hand. Move a config from `/dotfm` to `.config/dotfm` in the home
+  folder. With `HOME` empty and `DOTFM_CONFIG` and `XDG_CONFIG_HOME` not
+  set, dotfm kept its config in `.config/dotfm` in the current folder. Now
+  it uses `.config/dotfm` in the home folder that `USERPROFILE` names, and
+  when `USERPROFILE` has no value, `dotfm init`, `dotfm status` and `dotfm
+  apply` stop with an error. Move that config too.
 - Fixed a variable inside a default not being expanded.
   `${XDG_DATA_HOME:-$HOME/.local/share}/app` was refused as not a full path
   when `XDG_DATA_HOME` was not set. With `$HOME/${NAME:-${OTHER}}/app`,
