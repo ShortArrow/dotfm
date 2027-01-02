@@ -110,10 +110,15 @@ pub fn run(
         let mut tool_output = Vec::<String>::new();
 
         for link in &tool.links {
-            let resolved = link
-                .resolve(&root, current_os, os::expand)
-                .with_context(|| format!("resolving link for {name}"))?;
-            let Some(items) = resolved else { continue };
+            let items = match link.resolve(&root, current_os, os::expand) {
+                Ok(Some(items)) => items,
+                Ok(None) => continue,
+                Err(e) => {
+                    tool_output.push(format!("  {}  {e:#}", icons.wrong));
+                    tool_drift = true;
+                    continue;
+                }
+            };
             for item in items {
                 link::log_what_is_there(&item.src, &item.dst);
                 if item.source_is_gone() {

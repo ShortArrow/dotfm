@@ -25,6 +25,15 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `dotfm apply` making a link in the folder it was started in, and
+  reporting success, when a destination in `dotfm.toml` was not a full path:
+  for example `$XDG_DATA_HOME/app` where that variable is not set, or
+  `.config/app` without `$HOME/`. Such a destination is now an error that
+  names the file and the value, with exit code 1, and no link of that tool
+  is made. `status`, `diff` and `doctor` report it too. `dotfm remove` names
+  it, says that a link made there earlier is not deleted, deletes the tool's
+  other links, and disables the tool with exit code 2. Delete such a link by
+  hand.
 - Fixed `dotfm remove` deleting a link of your own inside the dotfiles
   folder when the folder of the destination is a link into it, for example
   when `~/.config` is a link to a folder of your dotfiles. `remove` now

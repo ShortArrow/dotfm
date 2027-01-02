@@ -380,6 +380,15 @@ Environment variables supported in `dst`: `$HOME`, `$USERPROFILE`, `$APPDATA`,
 `$LOCALAPPDATA`, `$XDG_CONFIG_HOME` (with fallback to `$HOME/.config` on
 Linux or `$USERPROFILE/.config` on Windows), `~`.
 
+- After `~` and variables are expanded, `dst` must be a full path, as
+  `dotfiles_root` must be (section 7.10). A variable that is not set and has no
+  fallback stays as written, so a `dst` that begins with one is not a full path.
+  `apply` then reports an error that names the file and the value, makes no link
+  of that tool, goes on with the other tools, and exits with code 1. `status`,
+  `diff` and `doctor` report it as a fault and go on with the other links.
+  `remove` reports it as a link it did not delete, deletes the other links of
+  the tool, disables the tool, and exits with code 2.
+
 ### 7.10 `config.toml` schema
 
 ```toml

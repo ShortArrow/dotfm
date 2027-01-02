@@ -4071,21 +4071,6 @@ fn given_a_destination_folder_with_the_link_to_the_dotfiles_when_apply_force_the
 }
 
 #[test]
-fn given_a_relative_destination_the_dotfiles_are_reached_through_when_dry_run_then_error() {
-    let world = world_whose_dotfiles_folder_is_reached_through_a_link("dots");
-    let root = world.at("dots").display().to_string();
-
-    for args in [&["--dry-run", "apply"][..], &["apply"]] {
-        let ran = world.run(&[&["--dotfiles", &root], args].concat());
-
-        assert_eq!(ran.code, 1, "{ran:?}");
-        assert_the_error_names(&ran, "dots", &world.at("dots").join("bar/c"));
-        assert_eq!(world.target("dots"), world.at("real"));
-        assert_only_these_are_in_the_home_folder(&world, &["dots", "real"]);
-    }
-}
-
-#[test]
 fn given_a_folder_at_a_destination_that_ends_in_a_slash_when_apply_force_then_it_is_backed_up() {
     let world = World::enabled(&["bar"]);
     change_the_destination_of_bar(&world, "$HOME/locked/c/");
@@ -4878,4 +4863,148 @@ fn while_no_folder_can_be_added_to<T>(folder: &Path, act: impl FnOnce() -> T) ->
     let done = act();
     icacls(["/remove:d", everyone]);
     done
+}
+
+/// Destinations that are still not a full path when `~` and the variables in
+/// them are expanded, for a run whose environment is `A_RELATIVE_VALUE`.
+fn destinations_that_are_not_full_paths() -> Vec<&'static str> {
+    let mut all = vec![
+        "apps/c",
+        "./apps/c",
+        "$DOTFM_NOT_SET/c",
+        "$DOTFM_RELATIVE/c",
+    ];
+    if cfg!(windows) {
+        all.push("C:apps/c");
+    }
+    all
+}
+
+const A_RELATIVE_VALUE: &[(&str, Option<&str>)] =
+    &[("DOTFM_RELATIVE", Some("apps")), ("DOTFM_NOT_SET", None)];
+
+/// `foo` and `bar` are enabled. `bar` has two links: the first to `first` in
+/// the home folder, the second to `destination`.
+fn world_whose_second_link_of_bar_goes_to(destination: &str) -> World {
+    let world = World::enabled(&["foo", "bar"]);
+    change_the_destination_of_bar(&world, "$HOME/first");
+    let registry = world.root.path().join("dotfm.toml");
+    let text = std::fs::read_to_string(&registry).unwrap();
+    let second = format!(
+        "\n[[tools.bar.links]]\nsrc = \"elsewhere/e\"\ndst.windows = '{destination}'\ndst.linux = '{destination}'\n"
+    );
+    std::fs::write(&registry, text + &second).unwrap();
+    world
+}
+
+fn assert_the_destination_is_refused(world: &World, destination: &str, told: &str) {
+    let registry = world.root.path().join("dotfm.toml");
+    for named in ["bar", destination, &registry.display().to_string()] {
+        assert!(told.contains(named), "{destination}: {named}: {told}");
+    }
+}
+
+#[test]
+fn given_a_destination_that_is_not_a_full_path_when_apply_then_that_tool_fails_and_nothing_is_made()
+{
+    for destination in destinations_that_are_not_full_paths() {
+        for args in [
+            &["--dry-run", "apply"][..],
+            &["apply"],
+            &["apply", "--force"],
+        ] {
+            let world = world_whose_second_link_of_bar_goes_to(destination);
+            let started_in = TempDir::new().unwrap();
+
+            let ran = world.run_with(started_in.path(), args, A_RELATIVE_VALUE);
+
+            assert_eq!(ran.code, 1, "{destination}: {args:?}: {ran:?}");
+            assert_the_destination_is_refused(&world, destination, &ran.err);
+            assert_eq!(
+                std::fs::read_dir(started_in.path()).unwrap().count(),
+                0,
+                "{destination}: {args:?}: {ran:?}"
+            );
+            assert!(!world.is_link("first"), "{destination}: {args:?}: {ran:?}");
+            assert_eq!(
+                world.is_link("a"),
+                !args.contains(&"--dry-run"),
+                "{destination}: {args:?}: {ran:?}"
+            );
+        }
+    }
+}
+
+/// Both links of `bar` and those of `foo` are made, and then the second
+/// destination of `bar` is changed to `destination`.
+fn world_whose_second_destination_of_bar_was_changed_to(destination: &str) -> World {
+    let world = world_whose_second_link_of_bar_goes_to("$HOME/second");
+    let ran = world.run(&["apply"]);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    let registry = world.root.path().join("dotfm.toml");
+    let text = std::fs::read_to_string(&registry).unwrap();
+    std::fs::write(&registry, text.replace("$HOME/second", destination)).unwrap();
+    world
+}
+
+#[test]
+fn given_a_destination_that_is_not_a_full_path_when_checked_then_it_is_named_and_the_rest_is_shown()
+{
+    for destination in destinations_that_are_not_full_paths() {
+        let nothing_linked = world_whose_second_link_of_bar_goes_to(destination);
+        let all_else_linked = world_whose_second_destination_of_bar_was_changed_to(destination);
+        for args in [&["status"][..], &["diff"], &["doctor"]] {
+            for world in [&nothing_linked, &all_else_linked] {
+                let ran = world.run_with(world.home.path(), args, A_RELATIVE_VALUE);
+
+                assert_eq!(ran.code, 1, "{destination}: {args:?}: {ran:?}");
+                assert_the_destination_is_refused(world, destination, &ran.out);
+            }
+
+            let ran = nothing_linked.run_with(nothing_linked.home.path(), args, A_RELATIVE_VALUE);
+
+            for other in ["first", "a"] {
+                let shown = format!("{}/{other}", nothing_linked.home.path().display());
+                assert!(ran.out.contains(&shown), "{destination}: {args:?}: {ran:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn given_a_destination_that_is_not_a_full_path_when_remove_then_it_is_named_and_the_tool_disabled()
+{
+    let not_deleted = "a link made there earlier is not deleted";
+    for destination in destinations_that_are_not_full_paths() {
+        let world = world_whose_second_destination_of_bar_was_changed_to(destination);
+        let started_in = TempDir::new().unwrap();
+        let counted_from_there = destination
+            .replace("$DOTFM_RELATIVE", "apps")
+            .replace("C:", "");
+        let made_earlier = started_in.path().join(counted_from_there);
+        std::fs::create_dir(made_earlier.parent().unwrap()).unwrap();
+        link_by_hand(&world.root.path().join("elsewhere/e"), &made_earlier);
+        let config_before = world.config_text();
+
+        let ran = world.run_with(
+            started_in.path(),
+            &["--dry-run", "remove", "bar"],
+            A_RELATIVE_VALUE,
+        );
+
+        assert_eq!(ran.code, 2, "{destination}: {ran:?}");
+        assert_the_destination_is_refused(&world, destination, &ran.out);
+        assert!(ran.out.contains(not_deleted), "{destination}: {ran:?}");
+        assert!(world.is_link("first"), "{destination}: {ran:?}");
+        assert_eq!(world.config_text(), config_before, "{ran:?}");
+
+        let ran = world.run_with(started_in.path(), &["remove", "bar"], A_RELATIVE_VALUE);
+
+        assert_eq!(ran.code, 2, "{destination}: {ran:?}");
+        assert_the_destination_is_refused(&world, destination, &ran.out);
+        assert!(ran.out.contains(not_deleted), "{destination}: {ran:?}");
+        assert!(!world.is_link("first"), "{destination}: {ran:?}");
+        assert!(made_earlier.is_symlink(), "{destination}: {ran:?}");
+        assert!(!world.config_text().contains("bar"), "{ran:?}");
+    }
 }

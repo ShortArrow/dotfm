@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 use crate::config::Config;
 use crate::link::{self, Change, Places};
@@ -81,11 +81,17 @@ fn remove_each(
         };
 
         for link in &tool.links {
-            let resolved = link
-                .resolve(root, current_os, os::expand)
-                .with_context(|| format!("resolving link for tool {t}"))?;
-            let Some(items) = resolved else {
-                continue;
+            let items = match link.resolve(root, current_os, os::expand) {
+                Ok(Some(items)) => items,
+                Ok(None) => continue,
+                Err(e) => {
+                    any_skipped = true;
+                    println!(
+                        "  {}  {e:#}; a link made there earlier is not deleted",
+                        icons.skipped
+                    );
+                    continue;
+                }
             };
             for item in items {
                 link::log_what_is_there(&item.src, &item.dst);
