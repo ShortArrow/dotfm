@@ -36,7 +36,7 @@ pub enum Change {
 pub fn inspect(src: &Path, dst: &Path) -> std::io::Result<LinkState> {
     let dst = &as_it_stands_on_disk(dst);
     match fs::symlink_metadata(dst) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(LinkState::Missing),
+        Err(e) if nothing_is_there(&e) => Ok(LinkState::Missing),
         Err(e) => Err(e),
         Ok(meta) => {
             if meta.file_type().is_symlink() {
@@ -55,6 +55,11 @@ pub fn inspect(src: &Path, dst: &Path) -> std::io::Result<LinkState> {
             }
         }
     }
+}
+
+fn nothing_is_there(e: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    matches!(e.kind(), NotFound | NotADirectory)
 }
 
 fn leads_to(link: &Path, written: &Path, src: &Path) -> bool {
@@ -465,7 +470,7 @@ pub fn remove_if_ours(
 ) -> Result<Change> {
     let entry = &as_it_stands_on_disk(dst);
     let meta = match fs::symlink_metadata(entry) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+        Err(e) if nothing_is_there(&e) => {
             return Ok(Change::Skipped {
                 reason: format!("{} does not exist", dst.display()),
             });

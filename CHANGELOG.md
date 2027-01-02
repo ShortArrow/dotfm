@@ -25,6 +25,12 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `dotfm status`, `diff` and `remove` stopping halfway with "Not a
+  directory" on Linux and macOS when a file sits where a parent folder of a
+  destination is needed. `status`, `diff` and `doctor` now show that link as
+  missing, and `remove` skips it and goes on, so its exit code there is 2
+  instead of 1. `dotfm apply` now names the file that is in the way. Windows
+  already did all this.
 - Fixed errors that said to run `dotfm init` when that could not help.
   `dotfm init` outside the dotfiles folder now says that the folder has no
   `dotfm.toml`, and to run it in the dotfiles folder or pass
