@@ -25,6 +25,10 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `dotfm doctor <tool>` and `dotfm doctor --all` running the doctor
+  script of a tool whose `platforms` exclude this OS. The script no longer
+  runs, so its failure no longer makes the exit code 2. For a tool given by
+  name, a line says that it is not for this OS.
 - Fixed `dotfm status`, `diff` and `remove` stopping halfway with "Not a
   directory" on Linux and macOS when a file sits where a parent folder of a
   destination is needed. `status`, `diff` and `doctor` now show that link as

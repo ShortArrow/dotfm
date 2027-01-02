@@ -91,13 +91,13 @@ pub enum Cmd {
     /// per-tool doctor scripts declared in dotfm.toml.
     ///
     /// With no arguments, only the fast generic checks run. Pass tool names
-    /// to invoke those tools' doctor scripts, or `--all` to run every
-    /// enabled tool's doctor.
+    /// to invoke those tools' doctor scripts, or `--all` to run the doctor
+    /// of every enabled tool that is for this OS.
     Doctor {
         /// Run these tools' doctor scripts (in addition to generic checks).
         tools: Vec<String>,
 
-        /// Run every enabled tool's doctor script.
+        /// Run the doctor script of every enabled tool that is for this OS.
         #[arg(long, conflicts_with = "tools")]
         all: bool,
 

@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints sixteen, of 321 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints sixteen, of 323 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -296,7 +296,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | C10 | source gone | `doctor` | the link is marked gone, with its tool, the destination and the missing source named; exit 1 | `given_a_source_that_is_gone_when_doctor_then_the_link_is_named_with_its_tool` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
 | C11 | `enabled = "foo"` | `doctor` | the same error as A11; exit 1 | `given_enabled_is_a_string_when_doctor_then_the_key_and_its_type_are_named` | as Then |
 | C12 | unsupported tool enabled | `doctor` | named as not for this OS; its links are not examined; not a fault | `given_an_enabled_tool_not_for_this_os_when_doctor_then_it_says_so_and_it_is_no_fault` (on Windows with Developer Mode off the exit code is 1 for that reason as well) | as Then |
-| C13 | unsupported tool with a doctor script for this OS, enabled | `doctor --all`, `doctor sick` | says the tool is not for this OS and does not run its doctor script | none (differs today) | **D21** it says that the tool is not for this OS and then runs its doctor script anyway; exit 2 if the script fails; shown by `given_a_tool_not_for_this_os_when_doctor_all_or_named_then_today_its_script_runs` |
+| C13 | unsupported tool with a doctor script for this OS, enabled | `doctor --all`, `doctor sick` | the doctor script does not run; the exit code is that of the same command without the name or `--all`; for the named tool, one more line says that it is not for this OS; with `--all`, nothing more is printed | `given_a_tool_not_for_this_os_when_doctor_all_or_named_then_it_says_so_and_its_script_does_not_run` | as Then |
 | C14 | a hand-made relative link to the source in an ordinary folder | `doctor` | the link is not reported as a fault | `given_a_link_made_by_hand_with_a_relative_target_when_doctor_then_it_is_not_reported` | as Then |
 | C15 | enabled `foo` without a doctor script, and `checked` with one | `doctor --all --no-generic` | Only tools with a doctor script for this OS are listed; others are left out without a line; exit 0. | `given_tools_without_doctor_script_when_doctor_all_then_they_are_not_listed` | as Then |
 
@@ -324,5 +324,4 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | Id | Rows | What the user meets |
 |---|---|---|
 | D19 | R21 | a tool's old link stays unreported when its registry entry returns with another destination |
-| D21 | C13 | the tool is said to be not for this OS, but its doctor script still runs; exit 2 if the script fails |
 | D14 | X6 | `--verbose` prints nothing more than a run without it |

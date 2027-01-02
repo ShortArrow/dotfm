@@ -61,6 +61,15 @@ pub fn run(
             had_failure = true;
             continue;
         };
+        if !tool.supports(current_os) {
+            if !tools_filter.is_empty() {
+                println!(
+                    "{} {name}  {}  not for this OS",
+                    icons.tool_header, icons.skipped
+                );
+            }
+            continue;
+        }
         let script = tool.doctor.as_ref().and_then(|map| map.pick(current_os));
         let Some(script_rel) = script else {
             if !tools_filter.is_empty() {
