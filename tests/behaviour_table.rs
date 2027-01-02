@@ -445,13 +445,13 @@ fn given_a_row_that_holds_and_names_no_test_when_checked_then_the_row_is_reporte
 #[test]
 fn given_a_differing_row_without_a_test_that_shows_it_when_checked_then_the_row_is_reported() {
     let table = table_with(
-        "; shown by `given_any_command_when_verbose_then_today_nothing_more_is_printed`",
+        "; shown by `given_a_tool_removed_without_registry_entry_and_put_back_elsewhere_when_remove_then_today_the_old_link_stays`",
         "",
     );
 
     assert_fault(
         &check(&table, &the_program()),
-        "row X6 differs but no test shows what happens today",
+        "row R21 differs but no test shows what happens today",
     );
 }
 
@@ -512,23 +512,23 @@ fn given_a_row_id_used_twice_when_checked_then_the_id_is_reported() {
 
 #[test]
 fn given_a_differing_row_missing_from_the_final_list_when_checked_then_its_id_is_reported() {
-    let table = table_with("**D14** nothing", "**D99** nothing");
+    let table = table_with("**D19** the new", "**D99** the new");
 
     let faults = check(&table, &the_program());
 
     assert_fault(
         &faults,
-        "D99 marks row(s) {\"X6\"} but is not in the final list",
+        "D99 marks row(s) {\"R21\"} but is not in the final list",
     );
-    assert_fault(&faults, "D14 is in the final list but marks no row");
+    assert_fault(&faults, "D19 is in the final list but marks no row");
 }
 
 #[test]
 fn given_a_final_list_naming_other_rows_than_carry_the_id_when_checked_then_both_are_reported() {
-    let table = table_with("| D14 | X6 |", "| D14 | X5 |");
+    let table = table_with("| D19 | R21 |", "| D19 | R20 |");
 
     assert_fault(
         &check(&table, &the_program()),
-        "D14: the final list names {\"X5\"}, the rows carrying it are {\"X6\"}",
+        "D19: the final list names {\"R20\"}, the rows carrying it are {\"R21\"}",
     );
 }

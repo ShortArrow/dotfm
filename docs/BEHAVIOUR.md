@@ -20,10 +20,9 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints sixteen, of 323 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints fifteen, of 326 changes tried. Three change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
-- `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
 - `replace Config::set_dotfiles_root with ()`: no command calls that function;
 - `replace match guard error.kind() == std::io::ErrorKind::NotFound with true in replace`: a config that cannot be opened for writing would count as absent. On Windows the move over a read-only file is refused as well, so the user sees the same error. On Linux and macOS the test of row A18 fails, and CI runs it there.
 
@@ -309,13 +308,14 @@ Not applicable to this program: network (it uses none) and a second device (each
 | X3 | any | `doctor --all foo` | error: the two cannot be combined | `given_doctor_all_with_a_tool_name_then_the_error_says_they_cannot_be_combined` | as Then |
 | X4 | config points at root A | `--dotfiles B <command>` | root B is used for this run only | `given_a_config_for_one_root_when_dotfiles_names_another_then_that_one_is_used_for_this_run` | as Then |
 | X5 | any | the run is interrupted (Ctrl+C) during `apply` | links made so far stay; a rerun makes the rest | `given_one_link_of_two_made_when_apply_then_the_made_one_stays_and_the_rest_is_made` (the state an interruption leaves, not the signal) | as Then |
-| X6 | any | `--verbose <command>` | more detail about what the command does is printed | none (differs today) | **D14** nothing more is printed: the program writes no log line at any level; shown by `given_any_command_when_verbose_then_today_nothing_more_is_printed` |
+| X6 | any | `--verbose <command>` | one line on stderr for each link the command looks at, with the destination, the source and what was found at the destination before the command changed it; a command that looks at no link prints nothing more; stdout and the exit code are those of the run without it | `given_links_in_each_state_when_verbose_then_each_is_told_once_on_stderr_and_nothing_else_changes`, `given_a_command_that_changes_links_when_verbose_then_what_was_there_before_is_told`, `given_a_command_that_looks_at_no_link_when_verbose_then_nothing_more_is_printed` | as Then |
 | X7 | any | `--icons plain <command>`, `--icons nerd <command>` | the marks in the output are ASCII / Nerd Font glyphs, whatever `NERD_FONT` says | `given_nerd_font_says_otherwise_when_icons_plain_or_nerd_then_the_flag_decides_the_marks`, `icon_resolution` | as Then |
 | X8 | any | `--help`, `remove --help` | removes the tool's registry-declared symlinks | `given_any_config_when_help_then_remove_says_which_symlinks_it_deletes` | as Then |
 | X9 | config whose `dotfiles_root` is "~/<folder>", "$HOME/<folder>" or "${HOME}/<folder>" | `list`, `apply`, `status`, `remove bar` | the folder under the home folder is used; the link opens the source; exit 0 | `given_dotfiles_root_begins_with_the_home_folder_sign_when_any_command_then_it_is_expanded` | as Then |
 | X10 | config whose `dotfiles_root` is a relative path, also when that folder exists where dotfm is started | `apply`, `--dry-run apply`, `status`, `diff`, `list`, `doctor`, `add foo`, `remove bar` | error names the config file, the key and the value; no link is made or deleted and the config stays as it was; exit 1. With --dotfiles the command works. | `given_a_relative_dotfiles_root_when_any_command_then_error_names_it_and_nothing_changes` | as Then |
 | X11 | config whose `dotfiles_root` is a full path with a folder named `$HOME` in it | `apply` | the path is used as written, without expansion; the link opens the source; exit code 0 | `given_a_full_dotfiles_root_with_a_variable_name_in_it_when_apply_then_it_is_used_as_written` | as Then |
 | X12 | applied, and then a file sits where a parent folder of a destination was | `status`, `diff`, `doctor`, `remove foo` | what each command prints, its exit code, the config and the other links are the same as when nothing is at the place of that folder; the file stays | `given_a_file_where_a_folder_is_needed_when_the_links_are_checked_then_they_are_as_if_it_were_absent` | as Then |
+| X13 | applied; `RUST_LOG` is set or not | `--verbose status`, `status` | `--verbose` prints its lines whatever `RUST_LOG` holds; `RUST_LOG=dotfm=debug` alone prints the same lines | `given_rust_log_when_verbose_or_not_then_verbose_always_tells_and_rust_log_alone_can` | as Then |
 
 ## Rows that differ from what the user expects
 
@@ -324,4 +324,3 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 | Id | Rows | What the user meets |
 |---|---|---|
 | D19 | R21 | a tool's old link stays unreported when its registry entry returns with another destination |
-| D14 | X6 | `--verbose` prints nothing more than a run without it |

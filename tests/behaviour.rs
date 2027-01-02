@@ -2377,28 +2377,138 @@ fn given_a_config_for_one_root_when_dotfiles_names_another_then_that_one_is_used
     assert_eq!(world.config_text(), before);
 }
 
+fn verbose_lines_and_the_rest(err: &str) -> (Vec<String>, String) {
+    let (added, rest): (Vec<&str>, Vec<&str>) =
+        err.lines().partition(|line| line.starts_with("DEBUG "));
+    let added = added.iter().map(|line| line.replace('\\', "/")).collect();
+    (added, rest.iter().map(|line| format!("{line}\n")).collect())
+}
+
+impl World {
+    fn verbose_line(&self, dst: &str, state: &str, src: &str) -> String {
+        let (home, root) = (self.home.path().display(), self.root.path().display());
+        format!("DEBUG {home}/{dst}: {state} (source: {root}/{src})").replace('\\', "/")
+    }
+}
+
 #[test]
-fn given_any_command_when_verbose_then_today_nothing_more_is_printed() {
-    let world = World::applied(&["foo"]);
+fn given_links_in_each_state_when_verbose_then_each_is_told_once_on_stderr_and_nothing_else_changes()
+ {
+    let world = World::applied(&["foo", "bar"]);
+    let other = world.at("other");
+    std::fs::write(&other, "other").unwrap();
+    let to_other = format!("a link to {}, not to the source", other.display());
+    let clear = || {
+        std::fs::remove_file(world.at("a")).unwrap();
+        std::fs::remove_file(world.at("sub/b")).unwrap();
+        std::fs::remove_file(world.at("locked/c")).unwrap();
+    };
+    let occupy = || {
+        clear();
+        link_by_hand(&other, &world.at("a"));
+        std::fs::write(world.at("sub/b"), "mine").unwrap();
+        std::fs::create_dir(world.at("locked/c")).unwrap();
+    };
+    let vacate = || {
+        std::fs::remove_dir(world.at("locked/c")).unwrap();
+        std::fs::write(world.at("locked/c"), "").unwrap();
+        clear();
+    };
+    let correct = ["leads to the source"; 3];
+    let occupied = [&to_other, "a file is in the way", "a folder is in the way"];
+    let absent = ["nothing is there"; 3];
 
-    for command in [
-        vec!["status"],
-        vec!["list"],
-        vec!["diff"],
-        vec!["apply"],
-        vec!["doctor"],
-        vec!["--dry-run", "remove", "foo"],
+    for (prepare, [a, b, c]) in [
+        (&(|| {}) as &dyn Fn(), correct),
+        (&occupy, occupied),
+        (&vacate, absent),
     ] {
-        let plain = world.run(&command);
-        let verbose = world.run(&[&["--verbose"], command.as_slice()].concat());
-        let every_level = world.run_env(&command, &[("RUST_LOG", Some("trace"))]);
+        prepare();
+        let foo = [
+            world.verbose_line("a", a, "foo/a"),
+            world.verbose_line("sub/b", b, "foo/b"),
+        ];
+        let both = [&foo[..], &[world.verbose_line("locked/c", c, "bar/c")]].concat();
+        for (command, expected) in [
+            (vec!["status"], &both[..]),
+            (vec!["diff", "foo"], &foo),
+            (vec!["diff"], &both),
+            (vec!["doctor"], &both),
+            (vec!["--dry-run", "apply"], &both),
+            (vec!["--dry-run", "apply", "--force"], &both),
+            (vec!["--dry-run", "add", "foo", "--apply"], &foo),
+            (vec!["--dry-run", "remove", "foo"], &foo),
+        ] {
+            let plain = world.run(&command);
+            let verbose = world.run(&[&["--verbose"], command.as_slice()].concat());
 
-        for more in [verbose, every_level] {
-            assert_eq!(more.out, plain.out, "{command:?}");
-            assert_eq!(more.err, plain.err, "{command:?}");
-            assert_eq!(more.code, plain.code, "{command:?}");
+            let (added, rest) = verbose_lines_and_the_rest(&verbose.err);
+            assert_eq!(added, expected, "{command:?}: {verbose:?}");
+            assert_eq!(rest, plain.err.replace("\r\n", "\n"), "{command:?}");
+            assert_eq!(verbose.out, plain.out, "{command:?}");
+            assert_eq!(verbose.code, plain.code, "{command:?}");
         }
     }
+}
+
+#[test]
+fn given_a_command_that_changes_links_when_verbose_then_what_was_there_before_is_told() {
+    let world = World::enabled(&["foo"]);
+    let told = |state: &str| {
+        [("a", "foo/a"), ("sub/b", "foo/b")].map(|(dst, src)| world.verbose_line(dst, state, src))
+    };
+
+    let applied = world.run(&["--verbose", "apply"]);
+    assert_eq!(
+        verbose_lines_and_the_rest(&applied.err).0,
+        told("nothing is there")
+    );
+    assert!(world.is_link("a") && world.is_link("sub/b"), "{applied:?}");
+
+    let removed = world.run(&["--verbose", "remove", "foo"]);
+    assert_eq!(
+        verbose_lines_and_the_rest(&removed.err).0,
+        told("leads to the source")
+    );
+    assert!(
+        !world.is_link("a") && !world.is_link("sub/b"),
+        "{removed:?}"
+    );
+}
+
+#[test]
+fn given_a_command_that_looks_at_no_link_when_verbose_then_nothing_more_is_printed() {
+    let world = World::applied(&["foo"]);
+
+    for command in [vec!["list"], vec!["--dry-run", "add", "bar"], vec!["init"]] {
+        let plain = world.run(&command);
+        let verbose = world.run(&[&["--verbose"], command.as_slice()].concat());
+
+        assert_eq!(verbose.err, plain.err, "{command:?}");
+        assert_eq!(verbose.out, plain.out, "{command:?}");
+        assert_eq!(verbose.code, plain.code, "{command:?}");
+    }
+}
+
+#[test]
+fn given_rust_log_when_verbose_or_not_then_verbose_always_tells_and_rust_log_alone_can() {
+    let world = World::applied(&["foo"]);
+    let told = world.run(&["--verbose", "status"]).err;
+    assert_eq!(told.lines().count(), 2, "{told}");
+
+    for value in ["", "off", "info", "dotfm=warn", "not a=filter="] {
+        let ran = world.run_env(&["--verbose", "status"], &[("RUST_LOG", Some(value))]);
+        let (added, _) = verbose_lines_and_the_rest(&ran.err);
+        assert_eq!(
+            added,
+            verbose_lines_and_the_rest(&told).0,
+            "{value}: {ran:?}"
+        );
+    }
+
+    let by_variable = world.run_env(&["status"], &[("RUST_LOG", Some("dotfm=debug"))]);
+    assert_eq!(by_variable.err, told);
+    assert_eq!(world.run(&["status"]).err, "");
 }
 
 // ---- rows that older tests hold on Unix only, held here on every system ----

@@ -417,7 +417,11 @@ overrides this path, primarily for tests.
 - **Windows symlink privilege.** If symlink creation fails because Developer
   Mode is not enabled and the process is not elevated, the error explains
   both options explicitly.
-- **Logging.** `--verbose` uses `tracing`; `RUST_LOG` is honored.
+- **Logging.** `--verbose` prints one line on stderr for every link a command
+  looks at: the destination, the source, and what is found at the destination
+  before the command changes it. What goes to stdout and the exit code stay the
+  same. `RUST_LOG=dotfm=debug` prints the same lines. Another value of
+  `RUST_LOG` does not turn off `--verbose`.
 
 ## 9. Distribution and platform support
 

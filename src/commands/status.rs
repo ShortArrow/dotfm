@@ -43,6 +43,7 @@ pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
                 continue;
             };
             for item in items {
+                link::log_what_is_there(&item.src, &item.dst);
                 if item.source_is_gone() {
                     println!("{}", super::util::gone_line(icons, "", &item));
                     any_bad = true;

@@ -176,6 +176,7 @@ fn check_enabled_links(
                 }
             };
             for item in resolved {
+                link::log_what_is_there(&item.src, &item.dst);
                 if item.source_is_gone() {
                     println!(
                         "{}",
