@@ -25,6 +25,12 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `~` being replaced by the home path without a `/` after it. With the
+  home folder `/home/me`, the destination `~.config/app` became
+  `/home/me.config/app` and `~name/app` became `/home/mename/app`, both
+  outside the home folder, and `dotfm apply` reported success where it could
+  make the link. Such a destination or `dotfiles_root` is now refused as not
+  a full path. Delete by hand a link made there earlier.
 - Fixed `dotfm apply` making a link in the folder it was started in, and
   reporting success, when a destination in `dotfm.toml` was not a full path:
   for example `$XDG_DATA_HOME/app` where that variable is not set, or
@@ -91,7 +97,7 @@ regular semver rules apply.
   dotfm.toml"; they are now expanded as in `dst`.
 - A `dotfiles_root` that is still a relative path is now an error, with exit
   code 1; previously, `apply` could write links that did not open and report
-  success; to repair them, write the full path, or one that begins with `~`
+  success; to repair them, write the full path, or one that begins with `~/`
   or `$HOME`, and run `dotfm apply` again; if `apply` refuses such a link,
   delete it and run `dotfm apply` once more.
 - Fixed `apply` replacing other files in the dotfiles folder. This happened

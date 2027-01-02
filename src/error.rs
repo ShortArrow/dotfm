@@ -25,12 +25,12 @@ pub enum Error {
     DotfilesRootMissing { path: PathBuf },
 
     #[error(
-        "in the file {path}, `dotfiles_root` is \"{value}\", which is not a full path; write the full path, or one that begins with ~ or $HOME"
+        "in the file {path}, `dotfiles_root` is \"{value}\", which is not a full path; write the full path, or one that begins with ~/ or $HOME"
     )]
     DotfilesRootRelative { path: PathBuf, value: String },
 
     #[error(
-        "in the file {registry}, the destination \"{value}\" does not give a full path; write the full path, or one that begins with ~ or with a variable that is set to a full path"
+        "in the file {registry}, the destination \"{value}\" does not give a full path; write the full path, or one that begins with ~/ or with a variable that is set to a full path"
     )]
     DestinationRelative { registry: PathBuf, value: String },
 

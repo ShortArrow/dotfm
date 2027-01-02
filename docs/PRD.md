@@ -380,6 +380,10 @@ Environment variables supported in `dst`: `$HOME`, `$USERPROFILE`, `$APPDATA`,
 `$LOCALAPPDATA`, `$XDG_CONFIG_HOME` (with fallback to `$HOME/.config` on
 Linux or `$USERPROFILE/.config` on Windows), `~`.
 
+- `~` stands for the home folder only when it is the whole value or is followed
+  by `/`, on Windows also by `\`. Otherwise it stays as written: `~.config/app`
+  and `~name/app` are not full paths and are refused. The home folder of another
+  user has to be written as a full path.
 - After `~` and variables are expanded, `dst` must be a full path, as
   `dotfiles_root` must be (section 7.10). A variable that is not set and has no
   fallback stays as written, so a `dst` that begins with one is not a full path.
@@ -400,8 +404,8 @@ Lives at `$XDG_CONFIG_HOME/dotfm/config.toml` (falling back to
 `$HOME/.config/dotfm/config.toml`). The `DOTFM_CONFIG` environment variable
 overrides this path, primarily for tests.
 
-- `dotfiles_root` is a full path, or a path that begins with `~` or a set
-  environment variable whose value is a full path; `~` and variables are
+- `dotfiles_root` is a full path, `~` alone, or a path that begins with `~/` or
+  a set environment variable whose value is a full path; `~` and variables are
   expanded as in `dst`, while a full path is used as written without expansion;
   on Windows, a path beginning with `\` or `/` counts as a full path; any other
   path stops the command with an error naming the config file and value, changes
