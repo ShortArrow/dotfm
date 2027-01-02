@@ -2736,7 +2736,6 @@ fn given_a_file_at_a_destination_when_apply_force_then_it_moves_to_bak_and_the_l
 }
 
 /// `sub` is a file, and the second link of `foo` needs it to be a folder.
-#[cfg(windows)]
 #[test]
 fn given_a_file_where_a_folder_is_needed_when_apply_or_dry_run_apply_then_that_file_is_named() {
     let world = World::enabled(&["foo"]);
@@ -2758,24 +2757,26 @@ fn given_a_file_where_a_folder_is_needed_when_apply_or_dry_run_apply_then_that_f
     assert_eq!(std::fs::read_to_string(world.at("sub")).unwrap(), "mine");
 }
 
-#[cfg(unix)]
 #[test]
-fn given_a_file_where_a_folder_is_needed_when_apply_then_today_the_blocking_file_is_not_named() {
-    let world = World::enabled(&["foo"]);
-    std::fs::write(world.at("sub"), "mine").unwrap();
+fn given_a_file_where_a_folder_is_needed_when_the_links_are_checked_then_they_are_as_if_it_were_absent()
+ {
+    for args in [&["status"][..], &["diff"], &["doctor"], &["remove", "foo"]] {
+        let [blocked, absent] = ["sub", "elsewhere"].map(|file| {
+            let world = World::applied(&["foo", "marker"]);
+            std::fs::remove_dir_all(world.at("sub")).unwrap();
+            std::fs::write(world.at(file), "mine").unwrap();
+            let ran = world.run(args);
+            assert_eq!(std::fs::read_to_string(world.at(file)).unwrap(), "mine");
+            let anywhere = |text: &str| {
+                text.replace(world.home.path().to_str().unwrap(), "~")
+                    .replace(world.root.path().to_str().unwrap(), "<root>")
+            };
+            let seen = [&ran.out, &ran.err, &world.config_text()].map(|text| anywhere(text));
+            (ran.code, seen, world.is_link("a"))
+        });
 
-    let real = world.run(&["apply"]);
-    let preview = world.run(&["--dry-run", "apply"]);
-
-    for ran in [real, preview] {
-        assert_eq!(ran.code, 1, "{ran:?}");
-        assert!(ran.err.contains("inspecting"), "{ran:?}");
-        assert!(ran.err.contains("Not a directory"), "{ran:?}");
-        assert!(ran.err.contains("/sub/b"), "{ran:?}");
-        assert!(!ran.err.contains("cannot create"), "{ran:?}");
-        assert!(!world.is_link("a"));
+        assert_eq!(blocked, absent, "{args:?}");
     }
-    assert_eq!(std::fs::read_to_string(world.at("sub")).unwrap(), "mine");
 }
 
 #[test]
