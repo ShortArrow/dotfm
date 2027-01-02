@@ -4,7 +4,7 @@ What a user can do with `dotfm`, in each state that changes the outcome, and wha
 Each row is one Given / When / Then.
 **Pinned** names the tests that fail if the row stops holding; a note in parentheses says where a test does not run (`unix`, `windows`) or which part of the row it covers.
 **Today** says whether the current behaviour matches Then.
-A row that differs carries an id (`D4`…), has `none (differs today)` as Pinned, and names the test that shows today's behaviour; the rows are listed again at the end.
+A row that differs carries an id (`D17`…), has `none (differs today)` as Pinned, and names the test that shows today's behaviour; the rows are listed again at the end.
 
 ## What keeps this table true
 
@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints sixteen, of 322 changes tried. Four change nothing a user can see, or are named by a row:
+On Windows it prints sixteen, of 321 changes tried. Four change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace init_tracing with ()`: the program writes no log line, which row X6 lists as a difference;
@@ -77,9 +77,9 @@ Not applicable to this program: network (it uses none) and a second device (each
 |---|---|---|---|---|---|
 | I1 | no config, cwd holds `dotfm.toml` | `init` | config is created with this folder as root and an empty `enabled` | `given_no_config_in_the_dotfiles_folder_when_init_then_the_config_names_that_folder` | as Then |
 | I2 | no config | `init --dotfiles <dir with dotfm.toml>` | config is created with that root | `given_no_config_when_init_dotfiles_then_the_config_names_that_root`, `init_add_apply_status_remove_flow` (unix) | as Then |
-| I3 | no config, cwd has no `dotfm.toml` | `init` | error says to pass `--dotfiles` or to run from the dotfiles folder | none (differs today) | **D4** the error says "run `dotfm init` first", which is the command just run; shown by `given_no_config_outside_a_dotfiles_folder_when_init_then_today_the_error_says_to_run_init` |
+| I3 | no config, cwd has no `dotfm.toml` | `init`, `init --force`, `--dry-run init` | error names the current folder and says to run `init` in the dotfiles folder or to pass `--dotfiles`; no config is written; both ways work; exit 1 | `given_no_config_outside_a_dotfiles_folder_when_init_then_the_error_names_two_ways_that_work` | as Then |
 | I4 | no config | `init --dotfiles <dir without dotfm.toml>` | error names the folder; nothing is written | `given_a_folder_without_registry_when_init_dotfiles_then_the_folder_is_named_and_nothing_written` | as Then |
-| I5 | config exists | `init` | error; config untouched; `--force` is named | `given_a_config_when_init_then_it_is_kept_and_force_is_named` | as Then |
+| I5 | config exists | `init --dotfiles <root>`, `init` in the dotfiles folder, `init` and `--dry-run init` elsewhere | error says that the config exists and names `--force`; config untouched; exit 1 | `given_a_config_when_init_then_it_is_kept_and_force_is_named` | as Then |
 | I6 | enabled with two tools, one applied | `init --force` | config is replaced with an empty enabled list; prints which tools the list held, that any links made for them stay on disk unmanaged, and the command that puts them back in the list; the links stay on disk; that command enables them again; exit 0 | `given_enabled_tools_when_init_force_then_the_tools_are_named_and_their_links_said_to_stay` | as Then |
 | I7 | no config | `--dry-run init` | prints what would be created; no file is written | `given_no_config_when_dry_run_init_then_no_config_is_written` | as Then |
 | I8 | enabled | `--dry-run init --force` | prints what would be replaced; config untouched; prints which tools the list holds and that any links made for them would stay on disk unmanaged | `given_enabled_tools_when_dry_run_init_force_then_the_enabled_list_is_kept`, `given_enabled_tools_when_dry_run_init_force_then_the_tools_are_named_and_nothing_changes` | as Then |
@@ -253,7 +253,7 @@ Not applicable to this program: network (it uses none) and a second device (each
 | S13 | unsupported tool enabled, and another tool's link missing | `status` | only the missing link counts; exit 1 | `given_a_tool_not_for_this_os_and_a_missing_link_when_status_then_only_the_link_counts` | as Then |
 | S6 | enabled tool no longer in the registry | `status`, `diff` | named as missing from the registry; exit 1 | `given_an_enabled_tool_gone_from_the_registry_when_status_or_diff_then_it_is_named_and_exit_is_1` | as Then |
 | S7 | `enabled = "foo"` | `status` | the same error as A11; exit 1 | `given_enabled_is_a_string_when_status_then_the_key_and_its_type_are_named` | as Then |
-| S8 | config without `dotfiles_root` | `status` | error says the key is missing | none (differs today) | **D4** the error says to pass `--dotfiles` or run `init`, and `init` then refuses because the config exists; shown by `given_a_config_without_dotfiles_root_when_status_then_today_the_error_says_to_run_init` |
+| S8 | config without `dotfiles_root`, or with one that is not a string | `status`, `apply`, `diff`, `doctor`, `list`, `add foo`, `remove foo` | error names the config file and `dotfiles_root`, and does not mention `init`; the config stays as it was; exit 1. With `--dotfiles` the command works. | `given_a_config_that_names_no_dotfiles_folder_when_any_command_then_error_names_the_key_and_file` | as Then |
 | S9 | a link made by hand that reaches the source through another spelling of its path (`bar/../bar/c`; on Windows, which resolves `..` when it stores a link, `BAR\c`) | `status` | the link is ok; exit 0 | `given_a_link_made_by_hand_through_another_spelling_of_the_source_when_status_then_it_is_ok` | as Then |
 | S10 | a hand-made relative link to the source, including through a linked folder | `status`, `diff` | the link is ok and in sync; exit 0 | `given_a_link_made_by_hand_with_a_relative_target_when_status_or_diff_then_it_is_ok`, `given_a_relative_link_in_a_folder_that_is_a_link_when_status_diff_or_apply_then_it_is_ok` | as Then |
 | S14 | a hand-made broken relative link whose path would lead to the source from the dotfiles folder | `status`, started inside the dotfiles folder | the link is wrong; exit 1 | `given_a_broken_relative_link_when_status_in_the_dotfiles_folder_then_it_is_wrong` | as Then |
@@ -322,7 +322,6 @@ Ordered with loss of the user's data first, then untrue statements, then the res
 
 | Id | Rows | What the user meets |
 |---|---|---|
-| D4 | I3, S8 | the error tells the user to run `init` when `init` is what failed or cannot help |
 | D17 | P13 | on Linux and macOS, a file where a folder is needed gives "Not a directory" for the destination, not the name of the file in the way |
 | D19 | R21 | a tool's old link stays unreported when its registry entry returns with another destination |
 | D21 | C13 | the tool is said to be not for this OS, but its doctor script still runs; exit 2 if the script fails |

@@ -80,17 +80,19 @@ impl Config {
         })
     }
 
-    /// Returns the folder named by dotfiles_root, or None when the key is
-    /// absent or not a string. Expands ~ and variables in values that are not
-    /// full paths, and returns an error when the result is still not a full
-    /// path.
-    pub fn dotfiles_root(&self) -> Result<Option<PathBuf>> {
+    /// Returns the folder named by `dotfiles_root`. Expands ~ and variables
+    /// in values that are not full paths. Returns an error when the key is
+    /// absent or not a string, or when the result is not a full path.
+    pub fn dotfiles_root(&self) -> Result<PathBuf> {
         let Some(value) = self.doc.get("dotfiles_root").and_then(Item::as_str) else {
-            return Ok(None);
+            return Err(Error::DotfilesRootMissing {
+                path: self.path.clone(),
+            }
+            .into());
         };
         let written = PathBuf::from(value);
         if written.has_root() {
-            return Ok(Some(written));
+            return Ok(written);
         }
         let expanded = os::expand(value)?;
         if !expanded.has_root() {
@@ -100,7 +102,7 @@ impl Config {
             }
             .into());
         }
-        Ok(Some(expanded))
+        Ok(expanded)
     }
 
     pub fn set_dotfiles_root(&mut self, path: &Path) {
@@ -360,10 +362,10 @@ mod tests {
         let root = dir.path();
         let cfg = Config::create(&path, root, false).unwrap();
         assert_eq!(cfg.enabled(), Vec::<String>::new());
-        assert_eq!(cfg.dotfiles_root().unwrap().unwrap(), root);
+        assert_eq!(cfg.dotfiles_root().unwrap(), root);
 
         let cfg2 = Config::load(&path).unwrap();
-        assert_eq!(cfg2.dotfiles_root().unwrap().unwrap(), root);
+        assert_eq!(cfg2.dotfiles_root().unwrap(), root);
     }
 
     #[test]

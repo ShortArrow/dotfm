@@ -9,13 +9,13 @@ use crate::registry;
 
 pub fn run(dotfiles: Option<&Path>, force: bool, dry_run: bool) -> Result<ExitCode> {
     let path = Config::default_path()?;
+    let exists = path.exists();
+    if exists && !force {
+        return Err(Error::ConfigExists { path }.into());
+    }
     let root = resolve_dotfiles_root(dotfiles)?;
     let replaced = what_force_replaces(&path, force);
     if dry_run {
-        let exists = path.exists();
-        if exists && !force {
-            return Err(Error::ConfigExists { path }.into());
-        }
         let verb = if exists { "replace" } else { "create" };
         println!("would {verb} {}", path.display());
         println!("  dotfiles_root = {}", root.display());
@@ -101,5 +101,5 @@ pub fn resolve_dotfiles_root(explicit: Option<&Path>) -> Result<PathBuf> {
     if cwd.join("dotfm.toml").is_file() {
         return Ok(cwd);
     }
-    Err(Error::DotfilesRootUnknown.into())
+    Err(Error::NotADotfilesFolder { path: cwd }.into())
 }

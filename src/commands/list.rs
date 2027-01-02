@@ -13,9 +13,7 @@ pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
     let cfg = config_if_there_is_one()?;
     let root = match (&cfg, dotfiles_override) {
         (_, Some(p)) => p.to_path_buf(),
-        (Some(c), None) => c
-            .dotfiles_root()?
-            .ok_or_else(|| anyhow::anyhow!("dotfiles_root not set in config.toml"))?,
+        (Some(c), None) => c.dotfiles_root()?,
         (None, None) => {
             let cwd = std::env::current_dir()?;
             if cwd.join("dotfm.toml").is_file() {

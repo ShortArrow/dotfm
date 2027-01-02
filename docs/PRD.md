@@ -109,9 +109,14 @@ Existing managers do not solve all of the above simultaneously:
 ### 7.1 `dotfm init`
 
 - Creates `~/.config/dotfm/config.toml` if absent. Fails politely if present
-  (suggest `--force`).
+  (suggest `--force`). An existing config is checked first: without `--force`,
+  the error says that it exists, wherever `dotfm init` is run.
 - Records `dotfiles_root` from `--dotfiles <path>` flag or from the current
   working directory if it looks like a dotfiles repo (contains `dotfm.toml`).
+- When `--dotfiles` is not given and the current folder has no `dotfm.toml`, it
+  stops with exit code 1 and writes nothing. The error names the current folder
+  and the two ways that work: run it in the dotfiles folder, or pass
+  `--dotfiles <path>`.
 - Writes a starter file with empty `enabled = []`.
 - When `dotfm init --force` replaces an existing config whose non-empty
   `enabled` list holds tools, it says that the list is now empty, names the
@@ -374,6 +379,9 @@ overrides this path, primarily for tests.
   expanded as in `dst`, while a full path is used as written without expansion;
   on Windows, a path beginning with `\` or `/` counts as a full path; any other
   path stops the command with an error naming the config file and value, changes
+  nothing, and exits with code 1.
+- When the key is absent or is not a string, and `--dotfiles` is not given, the
+  command stops with an error that names the config file and the key, changes
   nothing, and exits with code 1.
 
 ### 7.11 Output styling: Nerd Font icons
