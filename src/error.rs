@@ -39,6 +39,11 @@ pub enum Error {
     )]
     VariableNotSet { name: String },
 
+    #[error(
+        "the `${{` in \"{written}\" has no name or no closing `}}`; complete it, or write `$${{` if a folder has `${{` in its name"
+    )]
+    VariableNotComplete { written: String },
+
     #[error("unknown tool `{name}`. available: {available}")]
     UnknownTool { name: String, available: String },
 

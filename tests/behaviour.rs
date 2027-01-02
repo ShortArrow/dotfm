@@ -5077,8 +5077,12 @@ fn given_a_dotfiles_root_with_a_tilde_and_no_slash_when_any_command_then_it_is_r
 
 /// Destinations with a variable that is not set after their first folder, and
 /// the folder each one named while such a variable stayed as written.
-const DESTINATIONS_WITH_AN_UNSET_VARIABLE_INSIDE: [(&str, &str); 2] = [
+const DESTINATIONS_WITH_AN_UNSET_VARIABLE_INSIDE: [(&str, &str); 3] = [
     ("$HOME/$DOTFM_NOT_SET/c", "$DOTFM_NOT_SET"),
+    (
+        "$HOME/${DOTFM_ALSO_NOT:-$DOTFM_NOT_SET}/c",
+        "$DOTFM_NOT_SET",
+    ),
     ("$HOME/${DOTFM_NOT_SET}-x/c", "${DOTFM_NOT_SET}-x"),
 ];
 
@@ -5173,5 +5177,79 @@ fn given_an_unset_variable_inside_dotfiles_root_when_any_command_then_error_name
         ] {
             assert!(ran.err.contains(named), "{args:?}: {named}: {ran:?}");
         }
+    }
+}
+
+#[test]
+fn given_a_default_with_a_variable_in_it_when_apply_then_the_default_is_expanded() {
+    for (destination, made) in [
+        ("${DOTFM_NOT_SET:-$HOME/.local/share}/c", ".local/share/c"),
+        ("${DOTFM_NOT_SET:-${HOME}/.local/share}/c", ".local/share/c"),
+        ("$HOME/${DOTFM_NOT_SET:-$DOTFM_RELATIVE}/c", "apps/c"),
+        ("$HOME/${DOTFM_NOT_SET:-${DOTFM_NOT_SET:-in}-x}/c", "in-x/c"),
+        ("$HOME/${DOTFM_NOT_SET:-$$in}/c", "$in/c"),
+    ] {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run_with(world.home.path(), &["apply"], A_RELATIVE_VALUE);
+
+        assert_eq!(ran.code, 0, "{destination}: {ran:?}");
+        assert!(world.is_link(made), "{destination}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_a_default_that_is_not_needed_when_apply_then_nothing_of_it_is_in_the_path() {
+    for destination in [
+        "$HOME/${DOTFM_RELATIVE:-$DOTFM_NOT_SET}/c",
+        "$HOME/${DOTFM_RELATIVE:-${DOTFM_NOT_SET}}/c",
+        "$HOME/${DOTFM_RELATIVE:-${DOTFM_NOT_SET:-${HOME}}}/c",
+    ] {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run_with(world.home.path(), &["apply"], A_RELATIVE_VALUE);
+
+        assert_eq!(ran.code, 0, "{destination}: {ran:?}");
+        assert!(world.is_link("apps/c"), "{destination}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_a_dollar_sign_that_begins_no_variable_when_apply_then_it_stays_as_written() {
+    for (destination, made) in [("$HOME/a$/c", "a$/c"), ("$HOME/$-x/c", "$-x/c")] {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run_with(world.home.path(), &["apply"], A_RELATIVE_VALUE);
+
+        assert_eq!(ran.code, 0, "{destination}: {ran:?}");
+        assert!(world.is_link(made), "{destination}: {ran:?}");
+    }
+}
+
+#[test]
+fn given_a_brace_that_is_not_complete_when_apply_then_that_tool_fails_and_the_rest_is_shown() {
+    for (destination, incomplete) in [
+        ("$HOME/${DOTFM_RELATIVE/c", "${DOTFM_RELATIVE/c"),
+        (
+            "$HOME/${DOTFM_RELATIVE:-${DOTFM_NOT_SET}/c",
+            "${DOTFM_RELATIVE:-${DOTFM_NOT_SET}/c",
+        ),
+        ("$HOME/${}/c", "${}/c"),
+        ("$HOME/${:-apps}/c", "${:-apps}/c"),
+    ] {
+        let world = world_whose_second_link_of_bar_goes_to(destination);
+
+        let ran = world.run_with(world.home.path(), &["apply"], A_RELATIVE_VALUE);
+
+        assert_eq!(ran.code, 1, "{destination}: {ran:?}");
+        assert_the_destination_is_refused(&world, destination, &ran.err);
+        assert!(
+            ran.err.contains(&format!(
+                "the `${{` in \"{incomplete}\" has no name or no closing"
+            )),
+            "{destination}: {ran:?}"
+        );
+        assert!(!world.is_link("first"), "{destination}: {ran:?}");
+        assert!(world.is_link("a"), "{destination}: {ran:?}");
     }
 }

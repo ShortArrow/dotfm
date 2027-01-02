@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use crate::error::Error;
+use crate::variables;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Os {
@@ -33,13 +33,7 @@ impl Os {
 /// - `$XDG_CONFIG_HOME` -> `$HOME/.config` (or `$USERPROFILE/.config` on Windows) if unset
 /// - `~` -> `$HOME` (or `$USERPROFILE` on Windows)
 pub fn expand(path: &str) -> Result<PathBuf> {
-    let mut out = shellexpand::env_with_context(path, |var| {
-        value_or_fallback(var)
-            .map(Some)
-            .ok_or_else(|| Error::VariableNotSet { name: var.into() })
-    })
-    .map_err(|e| e.cause)?
-    .into_owned();
+    let mut out = variables::expand(path, &value_or_fallback)?;
 
     if begins_with_the_home_folder(&out) {
         let home = home_dir_string()

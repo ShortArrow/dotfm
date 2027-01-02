@@ -10,6 +10,7 @@ pub mod link;
 pub mod os;
 pub mod registry;
 pub mod style;
+mod variables;
 
 pub fn run(cli: cli::Cli) -> ExitCode {
     init_tracing(cli.verbose);
