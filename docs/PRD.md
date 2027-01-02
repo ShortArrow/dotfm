@@ -146,7 +146,7 @@ Existing managers do not solve all of the above simultaneously:
 
 - For each tool: finds its declared links in `dotfm.toml`, removes each
   symlink only when it still points inside `dotfiles_root` and none of the
-  exceptions in the next item applies (safety: never delete a link the user
+  exceptions in the next two items apply (safety: never delete a link the user
   has retargeted).
 - A link is first checked on every OS, for working and broken links alike and
   whatever folder contains it. If it is the source itself or a nearby link with
@@ -160,6 +160,11 @@ Existing managers do not solve all of the above simultaneously:
   `dotfiles_root`; otherwise it is kept and reported as pointing outside. A
   destination that is the source itself is never deleted, even when the source
   is itself a link.
+- A link at a destination whose folder leads into the dotfiles folder, through a
+  symlink or junction outside it, is part of the dotfiles folder (see section
+  7.4). `remove` deletes it only when it is treated as made by dotfm. Otherwise
+  it is kept and reported, also when it leads to the source; the tool is
+  disabled and the exit code is 2.
 - dotfm keeps no record of the links it made, so after a destination in
   dotfm.toml is changed, no command can name the link at the earlier
   destination; the user deletes it by hand.
