@@ -11,7 +11,7 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub dry_run: bool,
 
-    /// Verbose logging (equivalent to RUST_LOG=dotfm=debug).
+    /// Also print, on stderr, each link dotfm looks at, its source, and what was found at the destination.
     #[arg(short, long, global = true)]
     pub verbose: bool,
 

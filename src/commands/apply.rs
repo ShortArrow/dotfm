@@ -110,6 +110,10 @@ fn apply_tool(
         items.extend(resolved.into_iter().flatten());
     }
 
+    for item in &items {
+        link::log_what_is_there(&item.src, &item.dst);
+    }
+
     let homes = os::home_folders();
     let places = Places {
         dotfiles_root: root,

@@ -32,6 +32,34 @@ pub enum Change {
     Skipped { reason: String },
 }
 
+/// Logs the destination, the source and what is at the destination, for `--verbose`. Looks at
+/// the disk only when that log line is wanted.
+pub fn log_what_is_there(src: &Path, dst: &Path) {
+    if !tracing::enabled!(tracing::Level::DEBUG) {
+        return;
+    }
+    let state = match inspect(src, dst) {
+        Ok(state) => state.to_string(),
+        Err(error) => format!("cannot be looked at: {error}"),
+    };
+    let (src, dst) = (src.display(), dst.display());
+    tracing::debug!("{dst}: {state} (source: {src})");
+}
+
+impl std::fmt::Display for LinkState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LinkState::Missing => write!(f, "nothing is there"),
+            LinkState::CorrectLink => write!(f, "leads to the source"),
+            LinkState::WrongLink { target } => {
+                write!(f, "a link to {}, not to the source", target.display())
+            }
+            LinkState::ExistingFile => write!(f, "a file is in the way"),
+            LinkState::ExistingDir => write!(f, "a folder is in the way"),
+        }
+    }
+}
+
 /// Inspect the destination path relative to the expected source.
 pub fn inspect(src: &Path, dst: &Path) -> std::io::Result<LinkState> {
     let dst = &as_it_stands_on_disk(dst);

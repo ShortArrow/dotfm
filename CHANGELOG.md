@@ -25,6 +25,13 @@ regular semver rules apply.
   tools of the run are still applied, as before.
 
 ### Fixed
+- Fixed `--verbose` printing nothing more than a run without it. It now
+  prints one line on stderr for every link that `apply`, `add --apply`,
+  `remove`, `status`, `diff` or `doctor` looks at: the destination, the
+  source, and what was found at the destination. What goes to stdout and the
+  exit codes stay the same. A `RUST_LOG` value that turns on debug lines for
+  every program, such as `RUST_LOG=debug`, now makes dotfm print these lines
+  without `--verbose` too.
 - Fixed `dotfm doctor <tool>` and `dotfm doctor --all` running the doctor
   script of a tool whose `platforms` exclude this OS. The script no longer
   runs, so its failure no longer makes the exit code 2. For a tool given by

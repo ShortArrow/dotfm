@@ -405,7 +405,11 @@ enabled = ["tool1", "tool2"]
   CLI 境界で生の `io::Error` を出さない。
 - **Windows symlink 権限。** Developer Mode 無効 + 非 elevated で symlink 作成
   が失敗した場合、エラーメッセージが両方の対処を明示する。
-- **ロギング。** `--verbose` は `tracing` を使う。`RUST_LOG` を尊重する。
+- **ロギング。** `--verbose` は、コマンドが調べるリンクごとに、標準エラー出力へ一行を表示する。
+  宛先、ソース、コマンドが変更する前に宛先で見つかったものを示す。
+  標準出力の内容と終了コードは変わらない。
+  `RUST_LOG=dotfm=debug` でも同じ行を表示する。
+  `RUST_LOG` がほかの値でも、`--verbose` は無効にならない。
 
 ## 9. 配布とプラットフォームサポート
 

@@ -83,6 +83,7 @@ fn remove_each(
                 continue;
             };
             for item in items {
+                link::log_what_is_there(&item.src, &item.dst);
                 match link::remove_if_ours(&item.src, &item.dst, root, dry_run)? {
                     Change::Removed => println!("  {}  {}", icons.removed, item.dst.display()),
                     Change::Skipped { reason } => {

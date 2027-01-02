@@ -24,10 +24,17 @@ pub fn run(cli: cli::Cli) -> ExitCode {
 }
 
 fn init_tracing(verbose: bool) {
-    let default = if verbose { "dotfm=debug" } else { "dotfm=warn" };
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default));
+    let from_environment =
+        || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("dotfm=warn"));
+    let filter = if verbose {
+        EnvFilter::new("dotfm=debug")
+    } else {
+        from_environment()
+    };
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
         .with_target(false)
         .without_time()
         .try_init();

@@ -115,6 +115,7 @@ pub fn run(
                 .with_context(|| format!("resolving link for {name}"))?;
             let Some(items) = resolved else { continue };
             for item in items {
+                link::log_what_is_there(&item.src, &item.dst);
                 if item.source_is_gone() {
                     tool_output.push(super::util::gone_line(icons, "", &item));
                     tool_drift = true;
