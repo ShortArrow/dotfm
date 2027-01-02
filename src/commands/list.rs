@@ -6,7 +6,6 @@ use anyhow::Result;
 use crate::config::Config;
 use crate::error::Error;
 use crate::os::Os;
-use crate::registry;
 use crate::style::Icons;
 
 pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
@@ -25,7 +24,7 @@ pub fn run(dotfiles_override: Option<&Path>, icons: Icons) -> Result<ExitCode> {
             }
         }
     };
-    let reg = registry::load(&root)?;
+    let reg = super::util::load_registry(&root)?;
     let current_os = Os::current();
     let enabled: Vec<String> = cfg.as_ref().map(|c| c.enabled()).unwrap_or_default();
 

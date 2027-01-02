@@ -7,7 +7,6 @@ use anyhow::Result;
 use crate::commands::apply;
 use crate::config::Config;
 use crate::os::Os;
-use crate::registry;
 use crate::style::Icons;
 
 pub fn run(
@@ -21,7 +20,7 @@ pub fn run(
     let cfg_path = Config::default_path()?;
     let mut cfg = Config::load(&cfg_path)?;
     let root = super::util::effective_root(&cfg, dotfiles_override)?;
-    let reg = registry::load(&root)?;
+    let reg = super::util::load_registry(&root)?;
 
     for t in tools {
         if !reg.tools.contains_key(t) {
@@ -54,7 +53,8 @@ pub fn run(
     if then_apply {
         return apply::run_with(
             &cfg,
-            dotfiles_override,
+            &root,
+            &reg,
             tools,
             apply::ApplyOptions {
                 force: force_on_apply,

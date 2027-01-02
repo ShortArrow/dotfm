@@ -5,7 +5,6 @@ use anyhow::{Context, Result};
 
 use crate::config::Config;
 use crate::error::Error;
-use crate::registry;
 
 pub fn run(dotfiles: Option<&Path>, force: bool, dry_run: bool) -> Result<ExitCode> {
     let path = Config::default_path()?;
@@ -94,7 +93,7 @@ pub fn resolve_dotfiles_root(explicit: Option<&Path>) -> Result<PathBuf> {
             std::env::current_dir().context("cwd")?.join(p)
         };
         // Sanity-check that the registry exists.
-        registry::load(&abs)?;
+        super::util::load_registry(&abs)?;
         return Ok(abs);
     }
     let cwd = std::env::current_dir().context("cwd")?;

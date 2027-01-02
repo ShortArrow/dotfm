@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use crate::config::Config;
 use crate::error::Error;
-use crate::registry::{Registry, ResolvedLink};
+use crate::registry::{self, Registry, ResolvedLink};
 use crate::style::Icons;
 
 /// Resolve dotfiles root: `--dotfiles` flag wins over `config.toml`.
@@ -18,6 +18,18 @@ pub fn effective_root(cfg: &Config, override_: Option<&Path>) -> Result<PathBuf>
         return Ok(abs);
     }
     cfg.dotfiles_root()
+}
+
+pub fn load_registry(root: &Path) -> Result<Registry> {
+    let path = root.join(registry::FILE_NAME);
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    for key in registry::unknown_keys(&text) {
+        eprintln!(
+            "warning: dotfm does not know the key `{key}` in {}, so it has no effect; check its spelling, or update dotfm",
+            path.display()
+        );
+    }
+    registry::load(root)
 }
 
 pub fn unknown_tool(reg: &Registry, name: &str) -> Error {

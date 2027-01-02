@@ -6,7 +6,7 @@ use anyhow::Result;
 use crate::config::Config;
 use crate::link::{self, Change, Places};
 use crate::os::{self, Os};
-use crate::registry::{self, Registry};
+use crate::registry::Registry;
 use crate::style::Icons;
 
 pub fn run(
@@ -18,7 +18,7 @@ pub fn run(
     let cfg_path = Config::default_path()?;
     let mut cfg = Config::load(&cfg_path)?;
     let root = super::util::effective_root(&cfg, dotfiles_override)?;
-    let reg = registry::load(&root)?;
+    let reg = super::util::load_registry(&root)?;
     let enabled_before = cfg.enabled();
     let any_skipped = match remove_each(&mut cfg, tools, &reg, &root, dry_run, icons) {
         Ok(any_skipped) => any_skipped,

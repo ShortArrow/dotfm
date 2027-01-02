@@ -20,7 +20,7 @@ It does not check that the assertions of a test are the row's Then; that is comp
 
 Behaviour that no row describes shows as a change to the code that no test notices.
 `cargo mutants -j 1` (cargo-mutants 27.1.0), run at the root of the repository, prints each such change as `MISSED`.
-On Windows it prints fifteen, of 374 changes tried. Three change nothing a user can see, or are named by a row:
+On Windows it prints fifteen, of 386 changes tried. Three change nothing a user can see, or are named by a row:
 
 - `replace < with <= in Config::disable`: the extra turn of the loop finds no entry, so nothing a user can see changes;
 - `replace Config::set_dotfiles_root with ()`: no command calls that function;
@@ -341,6 +341,10 @@ Not applicable to this program: network (it uses none) and a second device (each
 | X15 | config whose `dotfiles_root` has a variable that is not set after its first folder | `apply`, `status`, `list` | as X10, and the error names the variable | `given_an_unset_variable_inside_dotfiles_root_when_any_command_then_error_names_it` | as Then |
 | X16 | `DOTFM_CONFIG` and `XDG_CONFIG_HOME` are both set to an empty value, and the config is in `.config/dotfm` in the home folder | `list`, `--dry-run apply` | that config is read; exit 0 | `given_empty_names_for_the_config_when_any_command_then_the_one_in_the_home_folder_is_read` | as Then |
 | X17 | `HOME` is set to an empty value, `USERPROFILE` is empty or not set, and `DOTFM_CONFIG` and `XDG_CONFIG_HOME` are not set | `init` | error names `XDG_CONFIG_HOME`; nothing is made in the current folder; exit 1 | `given_no_place_for_the_config_when_init_then_it_fails_and_makes_nothing_in_the_current_folder` | as Then |
+| X18 | `dotfm.toml` has a key that dotfm does not know, at the top, in a tool, in a link, its `dst` or its `src`, in a hook, or in `script`, `unscript` or `doctor` | `apply` | a warning on stderr names the file and the key; everything else is applied; exit 0 | `given_a_misspelled_key_in_the_registry_when_apply_then_it_is_named_and_the_rest_is_applied` | as Then |
+| X19 | two links of a tool that is not enabled have the same key that dotfm does not know | `apply`, `--dry-run apply`, `add bar`, `add bar --apply`, `add nosuch --apply`, `remove foo`, `status`, `diff`, `list`, `doctor`, `init --force --dotfiles <root>` | one warning on stderr names the key; nothing about it is on stdout | `given_a_misspelled_key_written_twice_when_any_command_then_it_is_named_once_on_stderr` | as Then |
+| X20 | `dotfm.toml` has every key that the specification shows | `list` | no warning; exit 0 | `given_every_documented_key_in_the_registry_when_list_then_there_is_no_warning` | as Then |
+| X21 | a link in `dotfm.toml` has `dest` instead of `dst` | `apply` | a warning names the key, and the error says that `dst` is missing; no link is made; exit 1 | `given_a_misspelled_key_that_a_link_needs_when_apply_then_the_warning_comes_before_the_error` | as Then |
 
 ## Rows that differ from what the user expects
 

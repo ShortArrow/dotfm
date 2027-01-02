@@ -393,6 +393,13 @@ Linux or `$USERPROFILE/.config` on Windows), `~`.
   report it as a fault and go on with the other links. `remove` reports it as a
   link it did not delete, deletes the other links of the tool, disables the
   tool, and exits with code 2.
+- A key that dotfm does not know has no effect. Every command that reads
+  `dotfm.toml` prints a warning on stderr that names the file and the key with
+  the tables it is in, such as `tools.app.links.dest`. Such a key gives one
+  warning, also when several links of a tool have it. The tool need not be
+  enabled. The warning is also printed when the file is valid TOML but then
+  gives an error, as when a link has `dest` instead of `dst`. The exit code does
+  not change, so a key added for a newer dotfm does not stop an older one.
 - `${NAME:-value}` gives the default `value` when `NAME` is not set and has no
   fallback. An environment variable that is set to an empty value counts as not
   set. The default is expanded in the same way, and only when it is used, so a
